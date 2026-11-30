@@ -80,11 +80,11 @@
             "package": {
                 "name": "proudcity/wp-proud-admin-menu",
                 "type": "wordpress-plugin",
-                "version": "2026.03.18.0902",
+                "version": "2026.11.30.1336",
                 "source": {
                     "type": "git",
                     "url": "git@github.com:/proudcity/wp-proud-admin-menu.git",
-                    "reference": "2026.03.18.0902"
+                    "reference": "2026.11.30.1336"
                 }
             }
         },
@@ -171,11 +171,11 @@
             "package": {
                 "name": "proudcity/auth0",
                 "type": "wordpress-plugin",
-                "version": "2026.11.30.1117",
+                "version": "2026.11.30.1336",
                 "source": {
                     "type": "git",
                     "url": "https://github.com/proudcity/wp-auth0-legacy.git",
-                    "reference": "2026.11.30.1117"
+                    "reference": "2026.11.30.1336"
                 }
             }
         },
