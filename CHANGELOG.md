@@ -1,6 +1,12 @@
 ## 2026-11-30
 
-- `proud-block-anon-post.php` 1.2.0 switches the default from log to enforce (Refs #2998). Not deployed yet. After the log-only period (2026-11-16 to 2026-11-25, plus a clean pre-enforce check through 2026-11-30), an anonymous POST that isn't a form submission or a known endpoint now gets a 403 on every site, and a wp-admin POST with no valid login gets the login redirect. The log period found two real-user gaps, both fixed in 1.1.0: expired admin logins now redirect to the login page, and anonymous Events Manager submissions are allowed. No allowlist or logic changes. Escape hatches are unchanged: `PC_ANON_POST_MODE=log` per site goes back to logging only, and `PC_ALLOW_ANON_POST=1` switches the plugin off.
+- `proud-block-anon-post.php` 1.2.0 switches the default from log to enforce (Refs #2998). Deployed 2026-11-30 as release `2026.11.30.0939`. After the log-only period (2026-11-16 to 2026-11-25, plus a clean pre-enforce check through 2026-11-30), an anonymous POST that isn't a form submission or a known endpoint now gets a 403 on every site, and a wp-admin POST with no valid login gets the login redirect. The log period found two real-user gaps, both fixed in 1.1.0: expired admin logins now redirect to the login page, and anonymous Events Manager submissions are allowed. No allowlist or logic changes. Escape hatches are unchanged: `PC_ANON_POST_MODE=log` per site goes back to logging only, and `PC_ALLOW_ANON_POST=1` switches the plugin off.
+  - Deployed 2026-11-30, release `2026.11.30.0939`. Beta (`staging-f818bc3`) was checked with no env override:
+    - Refused with a 403: an anonymous page POST and the `/admin` login spray.
+    - Sent to login with a 302: a wp-admin POST with no cookie, and a forged cookie.
+    - Passed through: the Stripe webhook (also with a forged cookie), Gravity Forms, search, Events Manager, admin-ajax, the translation banner and GET.
+  - Then all 49 test sites, and all of prod on `master-b3279b0` (103 sites, 09:56-10:48 MST, 0 failed, no drift, db updates clean). In prod afterwards, plugin 403s hit scanners only. `/contact/` forms, search, admin-ajax and editors kept working, and 62/62 Stripe webhook POSTs in the last day got a 200, including those after enforce went live.
+  - Escape hatch: `PC_ANON_POST_MODE=log` (exactly) on a site goes back to logging, and `PC_ALLOW_ANON_POST=1` turns the plugin off.
 
 ## 2026-11-26
 
