@@ -12,15 +12,19 @@
  *              `gform_submit=1` to the body still gets a full render, no worse than today.
  *              See wp-proudcity#2998.
  *
- *              Ships LOG-ONLY. Every refusal writes one `proud-anon-post:` line to
- *              stderr (field NAMES only, never values) and the request carries on as
- *              before. Enforcement is a one-line change to PROUD_ANON_POST_DEFAULT_MODE.
+ *              Ships ENFORCING (since 1.2.0, after the log-only period). Every refusal
+ *              writes one `proud-anon-post:` line to stderr (field NAMES only, never
+ *              values) and the request is refused. In log mode the line is still written
+ *              but the request carries on as before. The shipped default is the
+ *              PROUD_ANON_POST_DEFAULT_MODE constant.
  *
  *              Env vars, set per deployment in the k8s manifest (strict comparison,
  *              same pattern as PC_ALLOW_PASSWORD_LOGIN):
  *                PC_ALLOW_ANON_POST=1          this mu-plugin does nothing on this site.
- *                PC_ANON_POST_MODE=log|enforce overrides the code default; any other
- *                                              value falls back to the code default.
+ *                PC_ANON_POST_MODE=log|enforce overrides the code default (enforce);
+ *                                              set it to log on one site to go back to
+ *                                              logging only. Any other value falls back
+ *                                              to the code default.
  *
  *              The `proud_anon_post_allow` filter ( apply_filters( 'proud_anon_post_allow',
  *              false, $context ) ) lets a request through. The check runs at
@@ -56,7 +60,7 @@
  *              the nonce itself; if EM renames those fields on an upgrade, re-check
  *              templates/forms/event-editor.php and em-actions.php.
  * Author:      ProudCity
- * Version:     1.1.0
+ * Version:     1.2.0
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -64,11 +68,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Code default for the mode. Change to 'enforce' to start refusing requests fleet-wide;
- * PC_ANON_POST_MODE can still override it per deployment.
+ * Code default for the mode: 'enforce' refuses requests fleet-wide. PC_ANON_POST_MODE=log
+ * can still override it per deployment, and PC_ALLOW_ANON_POST=1 switches the plugin off.
  */
 if ( ! defined( 'PROUD_ANON_POST_DEFAULT_MODE' ) ) {
-	define( 'PROUD_ANON_POST_DEFAULT_MODE', 'log' );
+	define( 'PROUD_ANON_POST_DEFAULT_MODE', 'enforce' );
 }
 
 /**
