@@ -73,13 +73,32 @@ final class BlockAnonPostTest extends TestCase {
 		}
 	}
 
-	public function test_mode_defaults_to_log_and_honors_exact_values(): void {
-		$this->assertSame( 'log', proud_anon_post_mode( false ) );
-		$this->assertSame( 'log', proud_anon_post_mode( 'ENFORCE' ) );
-		$this->assertSame( 'log', proud_anon_post_mode( 'bogus' ) );
+	public function test_mode_defaults_to_enforce_and_honors_exact_values(): void {
+		$this->assertSame( 'enforce', proud_anon_post_mode( false ) );
+		$this->assertSame( 'enforce', proud_anon_post_mode( 'ENFORCE' ) );
+		$this->assertSame( 'enforce', proud_anon_post_mode( 'bogus' ) );
 		$this->assertSame( 'log', proud_anon_post_mode( 'log' ) );
 		$this->assertSame( 'enforce', proud_anon_post_mode( 'enforce' ) );
-		$this->assertSame( 'log', PROUD_ANON_POST_DEFAULT_MODE );
+		$this->assertSame( 'enforce', PROUD_ANON_POST_DEFAULT_MODE );
+	}
+
+	public function test_default_mode_refuses_anonymous_post_and_redirects_wp_admin(): void {
+		$this->stubLogin();
+		$_SERVER = array_merge( $_SERVER, $this->server() );
+		$_POST   = array( 'log' => 'SECRETVALUE' );
+		$calls   = array();
+		$logged  = array();
+		proud_anon_post_check_early( 'apache2handler', $this->respond_capture( $calls, $logged ) );
+		$this->assertSame( array( array( '403', '' ) ), $calls );
+		$this->assertStringStartsWith( 'proud-anon-post: blocked ', $logged[0] );
+
+		$_SERVER['SCRIPT_FILENAME'] = self::ABS . 'wp-admin/tools.php';
+		$_SERVER['REQUEST_URI']     = '/wp-admin/tools.php';
+		$calls                      = array();
+		$logged                     = array();
+		proud_anon_post_check_early( 'apache2handler', $this->respond_capture( $calls, $logged ) );
+		$this->assertSame( '302', $calls[0][0] );
+		$this->assertStringStartsWith( 'https://example.gov/wp-login.php?', $calls[0][1] );
 	}
 
 	public function test_non_post_and_cli_always_allowed(): void {
@@ -175,6 +194,7 @@ final class BlockAnonPostTest extends TestCase {
 	}
 
 	public function test_check_early_logs_only_in_log_mode(): void {
+		putenv( 'PC_ANON_POST_MODE=log' );
 		$_SERVER = array_merge( $_SERVER, $this->server() );
 		$_POST   = array( 'foo' => 'SECRETVALUE' );
 		$logged  = array();
@@ -484,6 +504,7 @@ final class BlockAnonPostTest extends TestCase {
 	}
 
 	public function test_log_mode_resp_field_and_no_redirect_built(): void {
+		putenv( 'PC_ANON_POST_MODE=log' );
 		Functions\expect( 'wp_login_url' )->never();
 		Functions\expect( 'home_url' )->never();
 		$_SERVER = array_merge( $_SERVER, $this->server() );
