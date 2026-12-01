@@ -3,12 +3,14 @@
  * Plugin Name: Proud Robots
  * Description: Appends expensive-path Disallow rules to robots.txt for all tenants.
  *              Adds a generic User-agent: * block so any compliant crawler stays off
- *              deep pagination and search endpoints. Adds per-crawler blocks with
+ *              deep pagination and search endpoints, with Crawl-delay: 1 so
+ *              well-behaved scrapers and AI agents stay near 1 request/s (the
+ *              HAProxy ingress refuses bursts, pc-dev-issues#16). Adds per-crawler blocks with
  *              Crawl-delay: 10 for the crawlers that honor it (Applebot, Bingbot,
  *              YandexBot, DuckDuckBot). Server-side enforcement is tracked separately
  *              as pc-dev-issues#297. See wp-proudcity#2846.
  * Author:      ProudCity
- * Version:     1.0.0
+ * Version:     1.1.0
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -43,6 +45,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 		// Generic block: catches Googlebot and any other compliant crawler not named below.
 		$lines[] = 'User-agent: *';
+		// About 1 request/s, well under the ingress burst limits
+		// (pc-dev-issues#16). Google ignores Crawl-delay; Bing, Yandex, most
+		// SEO/AI crawlers and polite scrapers honor it.
+		$lines[] = 'Crawl-delay: 1';
 		foreach ( $disallow_paths as $path ) {
 			$lines[] = 'Disallow: ' . $path;
 		}
