@@ -522,12 +522,16 @@ function proud_admin_grant_error( $where ) {
 }
 
 /**
- * Whether WordPress is installing (a fresh site): option writes then are the install.
+ * Whether this process is running a real WordPress install or db upgrade: core fires
+ * `populate_options` at the start of populate_options() (wp_install(), also WP-CLI
+ * `core install`, and upgrade_all()), before the options and roles are written. Not
+ * wp_installing() / WP_INSTALLING: wp-activate.php sets those on an ordinary single-site
+ * request, which would let anyone silence the add_option alerts.
  *
  * @return bool
  */
 function proud_admin_grant_installing() {
-	return ( defined( 'WP_INSTALLING' ) && WP_INSTALLING ) || ( function_exists( 'wp_installing' ) && wp_installing() );
+	return function_exists( 'did_action' ) && did_action( 'populate_options' ) > 0;
 }
 
 /**
@@ -830,6 +834,19 @@ function proud_admin_grant_on_default_role_added( $option = 'default_role', $val
 }
 
 /**
+ * `delete_option_default_role` ( $option ): core then falls back to a built-in default.
+ *
+ * @param string $option Option name.
+ */
+function proud_admin_grant_on_default_role_deleted( $option = 'default_role' ) {
+	try {
+		proud_admin_grant_registration_handle( 'default_role_deleted', 'default_role', '' );
+	} catch ( \Throwable $e ) {
+		proud_admin_grant_error( 'default_role_deleted' );
+	}
+}
+
+/**
  * `update_option_users_can_register` ( $old_value, $value, $option ). Any truthy value.
  *
  * @param mixed  $old_value Old value.
@@ -995,6 +1012,7 @@ add_action( 'update_user_meta', 'proud_admin_grant_on_meta_before', 10, 4 );
 add_action( 'updated_user_meta', 'proud_admin_grant_on_meta_updated', 10, 4 );
 add_action( 'added_user_meta', 'proud_admin_grant_on_meta_added', 10, 4 );
 add_action( 'update_option_default_role', 'proud_admin_grant_on_default_role_updated', 10, 3 );
+add_action( 'delete_option_default_role', 'proud_admin_grant_on_default_role_deleted', 10, 1 );
 add_action( 'add_option_default_role', 'proud_admin_grant_on_default_role_added', 10, 2 );
 add_action( 'update_option_users_can_register', 'proud_admin_grant_on_register_updated', 10, 3 );
 add_action( 'add_option_users_can_register', 'proud_admin_grant_on_register_added', 10, 2 );

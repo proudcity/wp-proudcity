@@ -202,7 +202,9 @@ apache_workers_compute
 
 # enable redis requires the Redis Cache plugin to be active
 echo "Enabling Redis"
-wp plugin activate redis-cache
+# stdout to /dev/null: a WP_DEBUG warning printed to stdout must not be able to forge a
+# proud-admin-grant-log event line (pc-dev-issues#526). stderr stays.
+wp plugin activate redis-cache >/dev/null
 
 # Install the object-cache.php drop-in directly instead of `wp redis enable`,
 # which flushes the site's Redis database every time the container starts

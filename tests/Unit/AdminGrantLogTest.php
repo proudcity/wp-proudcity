@@ -59,6 +59,7 @@ final class AdminGrantLogTest extends TestCase {
 		Functions\when( 'home_url' )->justReturn( 'https://www.example.gov/' );
 		Functions\when( 'get_current_blog_id' )->justReturn( 1 );
 		Functions\when( 'get_current_user_id' )->justReturn( 0 );
+		Functions\when( 'did_action' )->justReturn( 0 );
 		Functions\when( 'wp_doing_cron' )->justReturn( false );
 		Functions\when( 'wp_doing_ajax' )->justReturn( false );
 	}
@@ -556,7 +557,11 @@ final class AdminGrantLogTest extends TestCase {
 	}
 
 	public function test_roles_option_added_skipped_while_installing(): void {
-		Functions\when( 'wp_installing' )->justReturn( true );
+		Functions\when( 'did_action' )->alias(
+			function ( $hook ) {
+				return 'populate_options' === $hook ? 1 : 0;
+			}
+		);
 		proud_admin_grant_on_roles_added( 'wp_user_roles', $this->rolesMap );
 		proud_admin_grant_on_default_role_added( 'default_role', 'editor' );
 		$this->assertCount( 0, $this->lines );
@@ -591,5 +596,24 @@ final class AdminGrantLogTest extends TestCase {
 		$data = $this->decoded( 0 );
 		$this->assertSame( '10.8.0.5', $data['peer'] );
 		$this->assertSame( '203.0.113.9', $data['ip'] );
+	}
+
+	public function test_wp_installing_without_populate_options_still_logs(): void {
+		if ( ! defined( 'WP_INSTALLING' ) ) {
+			define( 'WP_INSTALLING', true );
+		}
+		Functions\when( 'wp_installing' )->justReturn( true );
+
+		proud_admin_grant_on_roles_added( 'wp_user_roles', $this->rolesMap );
+		proud_admin_grant_on_default_role_added( 'default_role', 'editor' );
+		$this->assertCount( 2, $this->lines );
+	}
+
+	public function test_default_role_deleted_logs(): void {
+		proud_admin_grant_on_default_role_deleted( 'default_role' );
+		$data = $this->decoded( 0 );
+		$this->assertSame( 'pc_admin_registration_risk', $data['event'] );
+		$this->assertSame( 'default_role_deleted', $data['kind'] );
+		$this->assertContains( 'delete_option_default_role', array_column( $GLOBALS['proud_admin_grant_registered'], 0 ) );
 	}
 }
