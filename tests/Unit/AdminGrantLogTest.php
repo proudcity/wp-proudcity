@@ -342,4 +342,88 @@ final class AdminGrantLogTest extends TestCase {
 		ini_set( 'error_log', (string) $old );
 		unlink( $log );
 	}
+
+	private function roles( array $map ): array {
+		$out = array();
+		foreach ( $map as $slug => $caps ) {
+			$out[ $slug ] = array( 'name' => $slug, 'capabilities' => $caps );
+		}
+		return $out;
+	}
+
+	public function test_role_gaining_dangerous_cap_logs_names_only(): void {
+		$old = $this->roles( array( 'editor' => array( 'edit_posts' => true ), 'proudcity_admin' => array( 'customize' => true ) ) );
+		$new = $this->roles( array( 'editor' => array( 'edit_posts' => true ), 'proudcity_admin' => array( 'customize' => true, 'manage_options' => true, 'install_plugins' => true, 'read' => true ) ) );
+
+		proud_admin_grant_on_roles_updated( $old, $new, 'wp_user_roles' );
+
+		$this->assertCount( 1, $this->lines );
+		$data = $this->decoded( 0 );
+		$this->assertSame( 'pc_role_caps_changed', $data['event'] );
+		$this->assertSame( 'role_caps_gained', $data['kind'] );
+		$this->assertSame( 'proudcity_admin', $data['role'] );
+		$this->assertSame( array( 'manage_options', 'install_plugins' ), $data['caps_gained'] );
+		$this->assertSame( '203.0.113.9', $data['ip'] );
+	}
+
+	public function test_role_changes_that_do_not_alert(): void {
+		$old = $this->roles( array( 'editor' => array( 'edit_posts' => true, 'manage_options' => true ), 'pa' => array( 'edit_files' => false ) ) );
+
+		// Removal, already-held cap, non-dangerous gains (ROLE_CAPS), edit_files not listed, cap set false.
+		$new = $this->roles(
+			array(
+				'editor' => array( 'edit_posts' => true ),
+				'pa'     => array( 'proud_admin_cap' => true, 'customize' => true, 'gravityforms_mailerlite' => true, 'edit_files' => true, 'export_x' => true, 'import' => false ),
+			)
+		);
+		proud_admin_grant_on_roles_updated( $old, $new, 'wp_user_roles' );
+		proud_admin_grant_on_roles_updated( $old, $old, 'wp_user_roles' );
+		$this->assertCount( 0, $this->lines );
+		$this->assertNotContains( 'edit_files', proud_admin_grant_dangerous_caps() );
+	}
+
+	public function test_new_role_counts_only_caps_the_editor_did_not_hold(): void {
+		$old = $this->roles( array( 'editor' => array( 'edit_posts' => true, 'unfiltered_html' => true ) ) );
+
+		// Copy of editor: quiet.
+		proud_admin_grant_on_roles_updated( $old, $old + $this->roles( array( 'copy' => array( 'edit_posts' => true, 'unfiltered_html' => true ) ) ) );
+		$this->assertCount( 0, $this->lines );
+
+		proud_admin_grant_on_roles_updated( $old, $old + $this->roles( array( 'evil' => array( 'unfiltered_html' => true, 'edit_users' => true ) ) ) );
+		$data = $this->decoded( 0 );
+		$this->assertSame( 'role_created', $data['kind'] );
+		$this->assertSame( 'evil', $data['role'] );
+		$this->assertSame( array( 'edit_users' ), $data['caps_gained'] );
+	}
+
+	public function test_roles_option_without_baseline_or_bad_input_is_ignored(): void {
+		$new = $this->roles( array( 'administrator' => array( 'manage_options' => true ) ) );
+		proud_admin_grant_on_roles_updated( null, $new );
+		proud_admin_grant_on_roles_updated( array(), $new );
+		proud_admin_grant_on_roles_updated( 'junk', 'junk' );
+		proud_admin_grant_on_roles_updated( $new, null );
+		$this->assertCount( 0, $this->lines );
+	}
+
+	public function test_roles_hook_registered_on_user_roles_option(): void {
+		$hooks = array_column( $GLOBALS['proud_admin_grant_registered'], 0 );
+		$this->assertContains( 'update_option_wp_user_roles', $hooks );
+	}
+
+	public function test_roles_callback_swallows_throwable_and_dedupes(): void {
+		$old = $this->roles( array( 'editor' => array() ) );
+		$new = $this->roles( array( 'editor' => array( 'manage_options' => true ) ) );
+		proud_admin_grant_on_roles_updated( $old, $new );
+		proud_admin_grant_on_roles_updated( $old, $new );
+		$this->assertCount( 1, $this->lines );
+
+		proud_admin_grant_first( '', true );
+		Functions\when( 'wp_json_encode' )->alias(
+			function () {
+				throw new \Error( 'x' );
+			}
+		);
+		proud_admin_grant_on_roles_updated( $old, $new );
+		$this->assertCount( 1, $this->lines );
+	}
 }

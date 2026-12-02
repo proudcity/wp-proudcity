@@ -20,6 +20,18 @@
  *                pc_admin_registration_risk `kind` is default_role_administrator or
  *                                           users_can_register_on; `option`, `old_value`
  *                                           (updates only) and `new_value` describe it.
+ *                pc_role_caps_changed       a stored role (the `<prefix>user_roles` option)
+ *                                           gained a dangerous capability (see
+ *                                           proud_admin_grant_dangerous_caps()). `kind` is
+ *                                           role_caps_gained or role_created, `role` the slug,
+ *                                           `caps_gained` the cap NAMES. Removals never log.
+ *                                           A brand-new role only counts caps the old editor
+ *                                           role did not already hold (a copy of editor is
+ *                                           not an escalation; wp-proud-custom-roles builds
+ *                                           its role that way). `edit_files` is not listed:
+ *                                           DISALLOW_FILE_EDIT is true fleet-wide and fleet
+ *                                           editors hold it. The option being first created
+ *                                           (install) is ignored: there is no baseline.
  *              Both carry app, host, blog_id, actor_id/actor_login, context
  *              (cli|cron|rest|ajax|xmlrpc|web), ip, method, path, qkeys, wp_cli, origin.
  *
@@ -291,7 +303,7 @@ function proud_admin_grant_format( $event, $message, array $extra, array $env ) 
 				function ( $item ) {
 					return proud_admin_grant_clean( $item, 40 );
 				},
-				array_slice( array_values( $value ), 0, 10 )
+				array_slice( array_values( $value ), 0, "caps_gained" === $key ? 25 : 10 )
 			);
 		} else {
 			$fields[ $key ] = proud_admin_grant_clean( $value, isset( $caps[ $key ] ) ? $caps[ $key ] : 60 );
@@ -615,3 +627,119 @@ add_action( 'update_option_default_role', 'proud_admin_grant_on_default_role_upd
 add_action( 'add_option_default_role', 'proud_admin_grant_on_default_role_added', 10, 2 );
 add_action( 'update_option_users_can_register', 'proud_admin_grant_on_register_updated', 10, 3 );
 add_action( 'add_option_users_can_register', 'proud_admin_grant_on_register_added', 10, 2 );
+
+/**
+ * Capabilities that must never be gained by a stored role unnoticed.
+ *
+ * @return string[]
+ */
+function proud_admin_grant_dangerous_caps() {
+	return array(
+		'manage_options',
+		'activate_plugins',
+		'install_plugins',
+		'edit_plugins',
+		'delete_plugins',
+		'update_plugins',
+		'edit_users',
+		'create_users',
+		'promote_users',
+		'delete_users',
+		'unfiltered_html',
+		'unfiltered_upload',
+		'edit_themes',
+		'install_themes',
+		'update_core',
+		'import',
+		'export',
+	);
+}
+
+/**
+ * Names of the capabilities a stored role definition grants (value true).
+ *
+ * @param mixed $role One entry of the user_roles option.
+ *
+ * @return string[]
+ */
+function proud_admin_grant_role_caps( $role ) {
+	if ( ! is_array( $role ) || ! isset( $role['capabilities'] ) || ! is_array( $role['capabilities'] ) ) {
+		return array();
+	}
+
+	return array_map( 'strval', array_keys( array_filter( $role['capabilities'] ) ) );
+}
+
+/**
+ * Diffs the old and new user_roles option. Pure.
+ *
+ * @param mixed $old Old option value.
+ * @param mixed $new New option value.
+ *
+ * @return array[] Each: array( 'role' => slug, 'kind' => role_caps_gained|role_created, 'caps' => names ).
+ */
+function proud_admin_grant_roles_diff( $old, $new ) {
+	if ( ! is_array( $old ) || ! $old || ! is_array( $new ) ) {
+		return array();
+	}
+
+	$danger = proud_admin_grant_dangerous_caps();
+	$editor = proud_admin_grant_role_caps( isset( $old['editor'] ) ? $old['editor'] : null );
+	$out    = array();
+
+	foreach ( $new as $slug => $role ) {
+		$now = array_intersect( proud_admin_grant_role_caps( $role ), $danger );
+
+		if ( array_key_exists( $slug, $old ) ) {
+			$gained = array_diff( $now, proud_admin_grant_role_caps( $old[ $slug ] ) );
+			$kind   = 'role_caps_gained';
+		} else {
+			$gained = array_diff( $now, $editor );
+			$kind   = 'role_created';
+		}
+
+		if ( $gained ) {
+			$out[] = array(
+				'role' => (string) $slug,
+				'kind' => $kind,
+				'caps' => array_values( $gained ),
+			);
+		}
+	}
+
+	return $out;
+}
+
+/**
+ * `update_option_{prefix}user_roles` ( $old_value, $value, $option ): one line per role
+ * that gained a dangerous capability.
+ *
+ * @param mixed  $old_value Old roles.
+ * @param mixed  $value     New roles.
+ * @param string $option    Option name.
+ */
+function proud_admin_grant_on_roles_updated( $old_value = null, $value = null, $option = '' ) {
+	try {
+		foreach ( proud_admin_grant_roles_diff( $old_value, $value ) as $change ) {
+			$blog_id = function_exists( 'get_current_blog_id' ) ? (int) get_current_blog_id() : 1;
+
+			if ( ! proud_admin_grant_first( $blog_id . ':roles:' . $change['role'] . ':' . implode( ',', $change['caps'] ) ) ) {
+				continue;
+			}
+
+			$extra = array(
+				'kind'        => $change['kind'],
+				'role'        => $change['role'],
+				'caps_gained' => $change['caps'],
+			);
+
+			proud_admin_grant_write( proud_admin_grant_format( 'pc_role_caps_changed', 'WordPress role gained a dangerous capability', $extra, proud_admin_grant_env() ) );
+		}
+	} catch ( \Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement
+		// Observer only.
+	}
+}
+
+$proud_admin_grant_roles_option = ( isset( $GLOBALS['wpdb'] ) && is_object( $GLOBALS['wpdb'] ) && method_exists( $GLOBALS['wpdb'], 'get_blog_prefix' ) ? $GLOBALS['wpdb']->get_blog_prefix() : ( isset( $GLOBALS['table_prefix'] ) ? $GLOBALS['table_prefix'] : 'wp_' ) ) . 'user_roles';
+add_action( 'update_option_' . $proud_admin_grant_roles_option, 'proud_admin_grant_on_roles_updated', 10, 3 );
+unset( $proud_admin_grant_roles_option );
