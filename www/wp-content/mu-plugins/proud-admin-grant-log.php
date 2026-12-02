@@ -1,51 +1,59 @@
 <?php
 /**
  * Plugin Name: Proud Admin Grant Log
- * Description: Writes one structured JSON log line whenever a user becomes a WordPress
- *              `administrator`, and whenever the registration backdoor is opened
- *              (`default_role` set to administrator, or `users_can_register` turned on).
- *              Customers are never administrators on ProudCity sites, so every such event
- *              is either staff or a compromise; Cloud Monitoring pages on the lines (see
- *              proudcity-kubernetes/wp-alerts/). See pc-dev-issues#526.
+ * Description: Writes one structured JSON log line whenever a user gains administrator or a
+ *              dangerous capability, a stored role gains one, or the registration backdoor
+ *              opens. Customers are never administrators or role editors on ProudCity
+ *              sites, so every such event is either staff or a compromise; Cloud
+ *              Monitoring pages on the lines (see proudcity-kubernetes/wp-alerts/). See
+ *              pc-dev-issues#526.
  *
  *              Observer only: nothing here blocks, filters or changes the action, every
- *              callback swallows any Throwable, and no password, request value or
- *              $userdata is ever logged (query parameter NAMES only).
+ *              callback swallows any Throwable (and best-effort logs
+ *              pc_admin_grant_log_error), and no password, request value or $userdata is
+ *              ever logged (query parameter NAMES only).
  *
- *              Events (one line of pure JSON each, written raw to stderr so GKE's logging
- *              agent turns it into jsonPayload):
- *                pc_admin_granted           a user became administrator. `hook` says which
- *                                           hook saw it first, `old_roles` the roles before
- *                                           (set_user_role only).
- *                pc_admin_registration_risk `kind` is default_role_administrator or
- *                                           users_can_register_on; `option`, `old_value`
- *                                           (updates only) and `new_value` describe it.
- *                pc_role_caps_changed       a stored role (the `<prefix>user_roles` option)
- *                                           gained a dangerous capability (see
- *                                           proud_admin_grant_dangerous_caps()). `kind` is
- *                                           role_caps_gained or role_created, `role` the slug,
- *                                           `caps_gained` the cap NAMES. Removals never log.
- *                                           A brand-new role only counts caps the old editor
- *                                           role did not already hold (a copy of editor is
- *                                           not an escalation; wp-proud-custom-roles builds
- *                                           its role that way). `edit_files` is not listed:
+ *              Events (one line of pure JSON each, written raw to STDOUT so GKE's logging
+ *              agent turns it into jsonPayload under logName .../logs/stdout; PHP's own
+ *              error_log and warnings share stderr and can be made to print JSON, so
+ *              stderr is never trusted):
+ *                pc_admin_granted           `kind` administrator_role (the user became
+ *                                           administrator: the capabilities meta now has an
+ *                                           `administrator` KEY, whatever its value, which is
+ *                                           how core grants the role) or user_caps_gained
+ *                                           (`caps_gained` lists dangerous caps the user now
+ *                                           has directly or through a role they did not have
+ *                                           before). `hook` says which hook saw it first.
+ *                                           Caps the stock editor role holds (unfiltered_html)
+ *                                           don't count when gained through a role.
+ *                pc_admin_registration_risk `kind` default_role_administrator,
+ *                                           default_role_changed (any default_role other than
+ *                                           subscriber) or users_can_register_on; `option`,
+ *                                           `old_value` (updates only), `new_value`.
+ *                pc_role_caps_changed       the `<prefix>user_roles` option: `kind`
+ *                                           role_caps_gained, role_created (only caps the old
+ *                                           editor role did not hold), roles_option_added
+ *                                           (outside installs) or roles_option_deleted;
+ *                                           `role` the slug, `caps_gained` cap NAMES.
+ *                                           Removals never log. `edit_files` is not listed:
  *                                           DISALLOW_FILE_EDIT is true fleet-wide and fleet
- *                                           editors hold it. The option being first created
- *                                           (install) is ignored: there is no baseline.
- *              Both carry app, host, blog_id, actor_id/actor_login, context
- *              (cli|cron|rest|ajax|xmlrpc|web), ip, method, path, qkeys, wp_cli, origin.
+ *                                           editors hold it.
+ *                pc_admin_grant_log_error   a callback here threw; `where` says which.
+ *              All but the last carry app, host, blog_id, actor_id/actor_login, context
+ *              (cli|cron|rest|ajax|xmlrpc|web), ip, peer (the connecting address before
+ *              trust-proxy-client-ip.php rewrote REMOTE_ADDR), method, path, qkeys, wp_cli,
+ *              origin.
  *
- *              Where it writes: web requests use php://stderr (bypasses Apache's
- *              `LogLevel emerg`, same as proud-block-anon-post.php). WP-CLI and the cron
- *              runner run through `kubectl exec`, whose stderr goes back to the kubectl
- *              client and never reaches the container log, so the CLI writes to
- *              /proc/1/fd/2 (Apache's stderr, PID 1) and falls back to php://stderr.
+ *              Where it writes: web requests use php://stdout. WP-CLI and the cron runner
+ *              run through `kubectl exec`, whose stdout goes back to the kubectl client and
+ *              never reaches the container log, so the CLI writes to /proc/1/fd/1 (Apache's
+ *              stdout, PID 1) and falls back to php://stdout.
  *
  *              An mu-plugin on purpose: it can't be deactivated from wp-admin by someone
  *              holding a fresh admin account, and it is loaded before regular plugins.
  *              Raw $wpdb writes bypass every hook; that needs an administrator-count sweep.
  * Author:      ProudCity
- * Version:     1.0.0
+ * Version:     1.1.0
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -74,18 +82,25 @@ function proud_admin_grant_sink( $set = null ) {
 
 /**
  * Per-request dedupe: returns true the first time a key is seen, false after that.
- * Pass $reset = true (tests) to forget everything.
+ * $reset (tests) forgets everything; $forget clears one key (a demotion, so a later
+ * promotion in the same long-running process logs again).
  *
- * @param string $key   Dedupe key.
- * @param bool   $reset Clear the list.
+ * @param string $key    Dedupe key.
+ * @param bool   $reset  Clear the list.
+ * @param bool   $forget Clear only $key.
  *
  * @return bool
  */
-function proud_admin_grant_first( $key, $reset = false ) {
+function proud_admin_grant_first( $key, $reset = false, $forget = false ) {
 	static $seen = array();
 
 	if ( $reset ) {
 		$seen = array();
+		return true;
+	}
+
+	if ( $forget ) {
+		unset( $seen[ $key ] );
 		return true;
 	}
 
@@ -99,33 +114,152 @@ function proud_admin_grant_first( $key, $reset = false ) {
 }
 
 /**
- * Remembers, per user, whether the capabilities meta already held `administrator`
- * before a write (set on `update_user_meta`, read on `updated_user_meta`).
+ * Remembers each user's capability state from before a capabilities meta write.
  *
- * @param int       $user_id User ID.
- * @param bool|null $set     Value to store, or null to read.
+ * @param int        $user_id User ID.
+ * @param array|null $set     State from proud_admin_grant_user_state(), or null to read.
  *
- * @return bool
+ * @return array
  */
 function proud_admin_grant_prev( $user_id, $set = null ) {
 	static $prev = array();
 
 	if ( null !== $set ) {
-		$prev[ (int) $user_id ] = (bool) $set;
+		$prev[ (int) $user_id ] = $set;
 	}
 
-	return isset( $prev[ (int) $user_id ] ) ? $prev[ (int) $user_id ] : false;
+	return isset( $prev[ (int) $user_id ] ) ? $prev[ (int) $user_id ] : array(
+		'admin' => false,
+		'caps'  => array(),
+	);
 }
 
 /**
- * Whether a capabilities array grants administrator.
+ * Capabilities that must never be gained unnoticed.
+ *
+ * @return string[]
+ */
+function proud_admin_grant_dangerous_caps() {
+	return array(
+		'manage_options',
+		'activate_plugins',
+		'install_plugins',
+		'edit_plugins',
+		'delete_plugins',
+		'update_plugins',
+		'edit_users',
+		'create_users',
+		'promote_users',
+		'delete_users',
+		'unfiltered_html',
+		'unfiltered_upload',
+		'edit_themes',
+		'install_themes',
+		'update_core',
+		'import',
+		'export',
+	);
+}
+
+/**
+ * Dangerous caps the stock editor role holds; gaining them through a role isn't news.
+ *
+ * @return string[]
+ */
+function proud_admin_grant_editor_baseline() {
+	return array( 'unfiltered_html' );
+}
+
+/**
+ * Whether a capabilities array makes the user an administrator. Core's
+ * WP_User::get_role_caps() takes every key that is a role regardless of its value, so
+ * 'administrator' => false still grants the role; match that with a key test.
  *
  * @param mixed $caps Value of the capabilities user meta.
  *
  * @return bool
  */
 function proud_admin_grant_caps_have_admin( $caps ) {
-	return is_array( $caps ) && ! empty( $caps['administrator'] );
+	return is_array( $caps ) && array_key_exists( 'administrator', $caps );
+}
+
+/**
+ * Names of the capabilities a stored role definition grants (value true).
+ *
+ * @param mixed $role One entry of the user_roles option.
+ *
+ * @return string[]
+ */
+function proud_admin_grant_role_caps( $role ) {
+	if ( ! is_array( $role ) || ! isset( $role['capabilities'] ) || ! is_array( $role['capabilities'] ) ) {
+		return array();
+	}
+
+	return array_map( 'strval', array_keys( array_filter( $role['capabilities'] ) ) );
+}
+
+/**
+ * The stored role definitions (slug => array( 'name', 'capabilities' )).
+ *
+ * @return array
+ */
+function proud_admin_grant_roles_map() {
+	if ( ! function_exists( 'wp_roles' ) ) {
+		return array();
+	}
+
+	$roles = wp_roles();
+
+	return ( is_object( $roles ) && isset( $roles->roles ) && is_array( $roles->roles ) ) ? $roles->roles : array();
+}
+
+/**
+ * Dangerous caps a role grants, minus the stock-editor baseline. Pure.
+ *
+ * @param string $slug Role slug.
+ * @param array  $map  Roles map.
+ *
+ * @return string[]
+ */
+function proud_admin_grant_role_danger( $slug, array $map ) {
+	if ( ! isset( $map[ $slug ] ) ) {
+		return array();
+	}
+
+	return array_values( array_diff( array_intersect( proud_admin_grant_role_caps( $map[ $slug ] ), proud_admin_grant_dangerous_caps() ), proud_admin_grant_editor_baseline() ) );
+}
+
+/**
+ * Effective state of a capabilities array: whether it makes an administrator, and the
+ * dangerous caps held directly (truthy value) or through any key that is a stored role
+ * (key test, like core; stock-editor baseline excluded). Pure.
+ *
+ * @param mixed $caps Capabilities meta value.
+ * @param array $map  Roles map.
+ *
+ * @return array array( 'admin' => bool, 'caps' => string[] ).
+ */
+function proud_admin_grant_user_state( $caps, array $map ) {
+	$caps   = is_array( $caps ) ? $caps : array();
+	$danger = proud_admin_grant_dangerous_caps();
+	$set    = array();
+
+	foreach ( $caps as $key => $value ) {
+		$key = (string) $key;
+
+		if ( array_key_exists( $key, $map ) ) {
+			if ( 'administrator' !== $key ) {
+				$set = array_merge( $set, proud_admin_grant_role_danger( $key, $map ) );
+			}
+		} elseif ( $value && in_array( $key, $danger, true ) ) {
+			$set[] = $key;
+		}
+	}
+
+	return array(
+		'admin' => proud_admin_grant_caps_have_admin( $caps ),
+		'caps'  => array_values( array_unique( $set ) ),
+	);
 }
 
 /**
@@ -319,6 +453,8 @@ function proud_admin_grant_format( $event, $message, array $extra, array $env ) 
 	$fields['actor_login'] = proud_admin_grant_clean( isset( $env['actor_login'] ) ? $env['actor_login'] : 'none', 60 );
 	$fields['context']     = proud_admin_grant_clean( isset( $env['context'] ) ? $env['context'] : 'web', 10 );
 	$fields['ip']          = $ip;
+	$peer                  = isset( $server['PROUD_PEER_ADDR'] ) && is_string( $server['PROUD_PEER_ADDR'] ) && false !== filter_var( $server['PROUD_PEER_ADDR'], FILTER_VALIDATE_IP ) ? $server['PROUD_PEER_ADDR'] : $ip;
+	$fields['peer']        = $peer;
 	$fields['method']      = proud_admin_grant_clean( isset( $server['REQUEST_METHOD'] ) ? $server['REQUEST_METHOD'] : '', 10 );
 	$fields['path']        = proud_admin_grant_clean( '' === $path ? '/' : $path, 200 );
 	$fields['qkeys']       = proud_admin_grant_names( $get );
@@ -341,14 +477,14 @@ function proud_admin_grant_format( $event, $message, array $extra, array $env ) 
 }
 
 /**
- * Writes one line. CLI: /proc/1/fd/2 first, php://stderr when that isn't writable.
- * Everything else: php://stderr.
+ * Writes one line to stdout. CLI: /proc/1/fd/1 first, php://stdout when that isn't
+ * writable. Everything else: php://stdout.
  *
  * @param string      $line Log line without trailing newline.
  * @param string|null $sapi PHP_SAPI by default.
- * @param string      $proc Path of PID 1's stderr (overridable for tests).
+ * @param string      $proc Path of PID 1's stdout (overridable for tests).
  */
-function proud_admin_grant_write( $line, $sapi = null, $proc = '/proc/1/fd/2' ) {
+function proud_admin_grant_write( $line, $sapi = null, $proc = '/proc/1/fd/1' ) {
 	$sink = proud_admin_grant_sink();
 
 	if ( null !== $sink ) {
@@ -364,27 +500,57 @@ function proud_admin_grant_write( $line, $sapi = null, $proc = '/proc/1/fd/2' ) 
 		return;
 	}
 
-	error_log( $line . "\n", 3, 'php://stderr' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+	error_log( $line . "\n", 3, 'php://stdout' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
 }
 
 /**
- * Logs "user became administrator" once per request per blog:user.
+ * Best-effort "a callback here failed" line. Fixed literal fields only; never throws.
+ *
+ * @param string $where Literal name of the failing callback.
+ */
+function proud_admin_grant_error( $where ) {
+	try {
+		proud_admin_grant_write(
+			sprintf(
+				'{"severity":"WARNING","event":"pc_admin_grant_log_error","where":"%s"}',
+				preg_replace( '/[^a-z_]/', '', (string) $where )
+			)
+		);
+	} catch ( \Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement
+		// Nothing left to try.
+	}
+}
+
+/**
+ * Whether WordPress is installing (a fresh site): option writes then are the install.
+ *
+ * @return bool
+ */
+function proud_admin_grant_installing() {
+	return ( defined( 'WP_INSTALLING' ) && WP_INSTALLING ) || ( function_exists( 'wp_installing' ) && wp_installing() );
+}
+
+/**
+ * Logs a user gaining administrator or dangerous caps, once per request per blog:user:kind.
  *
  * @param int    $user_id   User ID.
  * @param string $hook      Hook that saw it.
  * @param array  $old_roles Roles before the change, when the hook knows them.
+ * @param string $kind      administrator_role or user_caps_gained.
+ * @param array  $caps      Dangerous caps gained (user_caps_gained).
  */
-function proud_admin_grant_handle( $user_id, $hook, array $old_roles = array() ) {
+function proud_admin_grant_handle( $user_id, $hook, array $old_roles = array(), $kind = 'administrator_role', array $caps = array() ) {
 	try {
 		$user_id = (int) $user_id;
 		$blog_id = function_exists( 'get_current_blog_id' ) ? (int) get_current_blog_id() : 1;
 
-		if ( $user_id <= 0 || ! proud_admin_grant_first( $blog_id . ':' . $user_id ) ) {
+		if ( $user_id <= 0 || ! proud_admin_grant_first( $blog_id . ':' . $user_id . ':' . $kind ) ) {
 			return;
 		}
 
 		$user  = function_exists( 'get_userdata' ) ? get_userdata( $user_id ) : false;
 		$extra = array(
+			'kind'       => $kind,
 			'user_id'    => $user_id,
 			'user_login' => ( $user && isset( $user->user_login ) ) ? $user->user_login : '',
 			'user_email' => ( $user && isset( $user->user_email ) ) ? $user->user_email : '',
@@ -392,19 +558,65 @@ function proud_admin_grant_handle( $user_id, $hook, array $old_roles = array() )
 			'old_roles'  => $old_roles,
 		);
 
-		proud_admin_grant_write( proud_admin_grant_format( 'pc_admin_granted', 'WordPress administrator granted', $extra, proud_admin_grant_env() ) );
-	} catch ( \Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement
-		// Observer only: never break the action being observed.
+		if ( $caps ) {
+			$extra['caps_gained'] = $caps;
+		}
+
+		proud_admin_grant_write( proud_admin_grant_format( 'pc_admin_granted', 'WordPress user gained administrator or dangerous capabilities', $extra, proud_admin_grant_env() ) );
+	} catch ( \Throwable $e ) {
+		proud_admin_grant_error( 'handle' );
 	}
 }
 
 /**
- * Logs the registration backdoor being opened, once per request per blog:option.
+ * Forgets a user's dedupe keys (called on a demotion).
  *
- * @param string      $kind      default_role_administrator or users_can_register_on.
- * @param string      $option    Option name.
- * @param mixed       $new_value New value.
- * @param mixed|null  $old_value Old value (null when the option was just added).
+ * @param int $user_id User ID.
+ */
+function proud_admin_grant_forget_user( $user_id ) {
+	$blog_id = function_exists( 'get_current_blog_id' ) ? (int) get_current_blog_id() : 1;
+
+	foreach ( array( 'administrator_role', 'user_caps_gained' ) as $kind ) {
+		proud_admin_grant_first( $blog_id . ':' . (int) $user_id . ':' . $kind, false, true );
+	}
+}
+
+/**
+ * Compares a user's capability state before and after a write and logs what grew.
+ *
+ * @param int    $user_id User ID.
+ * @param array  $before  State before.
+ * @param array  $after   State after.
+ * @param string $hook    Hook name.
+ */
+function proud_admin_grant_transition( $user_id, array $before, array $after, $hook ) {
+	if ( $before['admin'] && ! $after['admin'] ) {
+		proud_admin_grant_forget_user( $user_id );
+	}
+
+	if ( $before['admin'] ) {
+		return;
+	}
+
+	if ( $after['admin'] ) {
+		proud_admin_grant_handle( $user_id, $hook );
+		return;
+	}
+
+	$gained = array_values( array_diff( $after['caps'], $before['caps'] ) );
+
+	if ( $gained ) {
+		proud_admin_grant_handle( $user_id, $hook, array(), 'user_caps_gained', $gained );
+	}
+}
+
+/**
+ * Logs registration backdoor changes, once per request per blog:option.
+ *
+ * @param string     $kind      default_role_administrator, default_role_changed or users_can_register_on.
+ * @param string     $option    Option name.
+ * @param mixed      $new_value New value.
+ * @param mixed|null $old_value Old value (null when the option was just added).
  */
 function proud_admin_grant_registration_handle( $kind, $option, $new_value, $old_value = null ) {
 	try {
@@ -425,13 +637,13 @@ function proud_admin_grant_registration_handle( $kind, $option, $new_value, $old
 		}
 
 		proud_admin_grant_write( proud_admin_grant_format( 'pc_admin_registration_risk', 'WordPress registration backdoor risk', $extra, proud_admin_grant_env() ) );
-	} catch ( \Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement
-		// Observer only.
+	} catch ( \Throwable $e ) {
+		proud_admin_grant_error( 'registration_handle' );
 	}
 }
 
 /**
- * `set_user_role`: only a real transition into administrator.
+ * `set_user_role`.
  *
  * @param int    $user_id   User ID.
  * @param string $role      New role.
@@ -441,11 +653,29 @@ function proud_admin_grant_on_set_user_role( $user_id, $role = '', $old_roles = 
 	try {
 		$old_roles = is_array( $old_roles ) ? $old_roles : array();
 
-		if ( 'administrator' === $role && ! in_array( 'administrator', $old_roles, true ) ) {
-			proud_admin_grant_handle( $user_id, 'set_user_role', $old_roles );
+		if ( 'administrator' === $role ) {
+			if ( ! in_array( 'administrator', $old_roles, true ) ) {
+				proud_admin_grant_handle( $user_id, 'set_user_role', $old_roles );
+			}
+			return;
 		}
-	} catch ( \Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement
-		// Observer only.
+
+		if ( in_array( 'administrator', $old_roles, true ) ) {
+			proud_admin_grant_forget_user( $user_id );
+		}
+
+		$map    = proud_admin_grant_roles_map();
+		$had    = array();
+		foreach ( $old_roles as $old ) {
+			$had = array_merge( $had, proud_admin_grant_role_danger( (string) $old, $map ) );
+		}
+		$gained = array_values( array_diff( proud_admin_grant_role_danger( (string) $role, $map ), $had ) );
+
+		if ( $gained ) {
+			proud_admin_grant_handle( $user_id, 'set_user_role', $old_roles, 'user_caps_gained', $gained );
+		}
+	} catch ( \Throwable $e ) {
+		proud_admin_grant_error( 'set_user_role' );
 	}
 }
 
@@ -459,9 +689,16 @@ function proud_admin_grant_on_add_user_role( $user_id, $role = '' ) {
 	try {
 		if ( 'administrator' === $role ) {
 			proud_admin_grant_handle( $user_id, 'add_user_role' );
+			return;
 		}
-	} catch ( \Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement
-		// Observer only.
+
+		$gained = proud_admin_grant_role_danger( (string) $role, proud_admin_grant_roles_map() );
+
+		if ( $gained ) {
+			proud_admin_grant_handle( $user_id, 'add_user_role', array(), 'user_caps_gained', $gained );
+		}
+	} catch ( \Throwable $e ) {
+		proud_admin_grant_error( 'add_user_role' );
 	}
 }
 
@@ -478,8 +715,8 @@ function proud_admin_grant_on_user_register( $user_id, $userdata = null ) {
 		if ( $user && isset( $user->roles ) && is_array( $user->roles ) && in_array( 'administrator', $user->roles, true ) ) {
 			proud_admin_grant_handle( $user_id, 'user_register' );
 		}
-	} catch ( \Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement
-		// Observer only.
+	} catch ( \Throwable $e ) {
+		proud_admin_grant_error( 'user_register' );
 	}
 }
 
@@ -497,8 +734,8 @@ function proud_admin_grant_is_caps_key( $meta_key ) {
 }
 
 /**
- * `update_user_meta` (fires before the write): remember whether the user was already an
- * administrator, so a rewrite of an existing admin's capabilities stays quiet.
+ * `update_user_meta` (fires before the write): remember the user's state so a rewrite of
+ * an existing administrator's capabilities stays quiet.
  *
  * @param int    $meta_id    Meta ID.
  * @param int    $object_id  User ID.
@@ -508,15 +745,15 @@ function proud_admin_grant_is_caps_key( $meta_key ) {
 function proud_admin_grant_on_meta_before( $meta_id, $object_id = 0, $meta_key = '', $meta_value = null ) {
 	try {
 		if ( proud_admin_grant_is_caps_key( $meta_key ) ) {
-			proud_admin_grant_prev( $object_id, proud_admin_grant_caps_have_admin( get_user_meta( (int) $object_id, $meta_key, true ) ) );
+			proud_admin_grant_prev( $object_id, proud_admin_grant_user_state( get_user_meta( (int) $object_id, $meta_key, true ), proud_admin_grant_roles_map() ) );
 		}
-	} catch ( \Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement
-		// Observer only.
+	} catch ( \Throwable $e ) {
+		proud_admin_grant_error( 'meta_before' );
 	}
 }
 
 /**
- * `updated_user_meta`: emit when the capabilities now hold administrator and didn't.
+ * `updated_user_meta`.
  *
  * @param int    $meta_id    Meta ID.
  * @param int    $object_id  User ID.
@@ -525,16 +762,16 @@ function proud_admin_grant_on_meta_before( $meta_id, $object_id = 0, $meta_key =
  */
 function proud_admin_grant_on_meta_updated( $meta_id, $object_id = 0, $meta_key = '', $meta_value = null ) {
 	try {
-		if ( proud_admin_grant_is_caps_key( $meta_key ) && proud_admin_grant_caps_have_admin( $meta_value ) && ! proud_admin_grant_prev( $object_id ) ) {
-			proud_admin_grant_handle( $object_id, 'updated_user_meta' );
+		if ( proud_admin_grant_is_caps_key( $meta_key ) ) {
+			proud_admin_grant_transition( $object_id, proud_admin_grant_prev( $object_id ), proud_admin_grant_user_state( $meta_value, proud_admin_grant_roles_map() ), 'updated_user_meta' );
 		}
-	} catch ( \Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement
-		// Observer only.
+	} catch ( \Throwable $e ) {
+		proud_admin_grant_error( 'meta_updated' );
 	}
 }
 
 /**
- * `added_user_meta` (no earlier row): emit when the new capabilities hold administrator.
+ * `added_user_meta` (no earlier row).
  *
  * @param int    $meta_id    Meta ID.
  * @param int    $object_id  User ID.
@@ -543,16 +780,24 @@ function proud_admin_grant_on_meta_updated( $meta_id, $object_id = 0, $meta_key 
  */
 function proud_admin_grant_on_meta_added( $meta_id, $object_id = 0, $meta_key = '', $meta_value = null ) {
 	try {
-		if ( proud_admin_grant_is_caps_key( $meta_key ) && proud_admin_grant_caps_have_admin( $meta_value ) ) {
-			proud_admin_grant_handle( $object_id, 'added_user_meta' );
+		if ( proud_admin_grant_is_caps_key( $meta_key ) ) {
+			proud_admin_grant_transition(
+				$object_id,
+				array(
+					'admin' => false,
+					'caps'  => array(),
+				),
+				proud_admin_grant_user_state( $meta_value, proud_admin_grant_roles_map() ),
+				'added_user_meta'
+			);
 		}
-	} catch ( \Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement
-		// Observer only.
+	} catch ( \Throwable $e ) {
+		proud_admin_grant_error( 'meta_added' );
 	}
 }
 
 /**
- * `update_option_default_role` ( $old_value, $value, $option ).
+ * `update_option_default_role` ( $old_value, $value, $option ): any value but subscriber.
  *
  * @param mixed  $old_value Old value.
  * @param mixed  $value     New value.
@@ -560,27 +805,27 @@ function proud_admin_grant_on_meta_added( $meta_id, $object_id = 0, $meta_key = 
  */
 function proud_admin_grant_on_default_role_updated( $old_value = null, $value = null, $option = 'default_role' ) {
 	try {
-		if ( 'administrator' === $value ) {
-			proud_admin_grant_registration_handle( 'default_role_administrator', 'default_role', $value, is_scalar( $old_value ) ? $old_value : '' );
+		if ( 'subscriber' !== $value ) {
+			proud_admin_grant_registration_handle( 'administrator' === $value ? 'default_role_administrator' : 'default_role_changed', 'default_role', $value, is_scalar( $old_value ) ? $old_value : '' );
 		}
-	} catch ( \Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement
-		// Observer only.
+	} catch ( \Throwable $e ) {
+		proud_admin_grant_error( 'default_role_updated' );
 	}
 }
 
 /**
- * `add_option_default_role` ( $option, $value ).
+ * `add_option_default_role` ( $option, $value ). Not during install.
  *
  * @param string $option Option name.
  * @param mixed  $value  Value.
  */
 function proud_admin_grant_on_default_role_added( $option = 'default_role', $value = null ) {
 	try {
-		if ( 'administrator' === $value ) {
-			proud_admin_grant_registration_handle( 'default_role_administrator', 'default_role', $value );
+		if ( 'subscriber' !== $value && ! proud_admin_grant_installing() ) {
+			proud_admin_grant_registration_handle( 'administrator' === $value ? 'default_role_administrator' : 'default_role_changed', 'default_role', $value );
 		}
-	} catch ( \Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement
-		// Observer only.
+	} catch ( \Throwable $e ) {
+		proud_admin_grant_error( 'default_role_added' );
 	}
 }
 
@@ -596,8 +841,8 @@ function proud_admin_grant_on_register_updated( $old_value = null, $value = null
 		if ( $value ) {
 			proud_admin_grant_registration_handle( 'users_can_register_on', 'users_can_register', $value, is_scalar( $old_value ) ? $old_value : '' );
 		}
-	} catch ( \Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement
-		// Observer only.
+	} catch ( \Throwable $e ) {
+		proud_admin_grant_error( 'register_updated' );
 	}
 }
 
@@ -612,62 +857,9 @@ function proud_admin_grant_on_register_added( $option = 'users_can_register', $v
 		if ( $value ) {
 			proud_admin_grant_registration_handle( 'users_can_register_on', 'users_can_register', $value );
 		}
-	} catch ( \Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement
-		// Observer only.
+	} catch ( \Throwable $e ) {
+		proud_admin_grant_error( 'register_added' );
 	}
-}
-
-add_action( 'set_user_role', 'proud_admin_grant_on_set_user_role', 10, 3 );
-add_action( 'add_user_role', 'proud_admin_grant_on_add_user_role', 10, 2 );
-add_action( 'user_register', 'proud_admin_grant_on_user_register', 10, 2 );
-add_action( 'update_user_meta', 'proud_admin_grant_on_meta_before', 10, 4 );
-add_action( 'updated_user_meta', 'proud_admin_grant_on_meta_updated', 10, 4 );
-add_action( 'added_user_meta', 'proud_admin_grant_on_meta_added', 10, 4 );
-add_action( 'update_option_default_role', 'proud_admin_grant_on_default_role_updated', 10, 3 );
-add_action( 'add_option_default_role', 'proud_admin_grant_on_default_role_added', 10, 2 );
-add_action( 'update_option_users_can_register', 'proud_admin_grant_on_register_updated', 10, 3 );
-add_action( 'add_option_users_can_register', 'proud_admin_grant_on_register_added', 10, 2 );
-
-/**
- * Capabilities that must never be gained by a stored role unnoticed.
- *
- * @return string[]
- */
-function proud_admin_grant_dangerous_caps() {
-	return array(
-		'manage_options',
-		'activate_plugins',
-		'install_plugins',
-		'edit_plugins',
-		'delete_plugins',
-		'update_plugins',
-		'edit_users',
-		'create_users',
-		'promote_users',
-		'delete_users',
-		'unfiltered_html',
-		'unfiltered_upload',
-		'edit_themes',
-		'install_themes',
-		'update_core',
-		'import',
-		'export',
-	);
-}
-
-/**
- * Names of the capabilities a stored role definition grants (value true).
- *
- * @param mixed $role One entry of the user_roles option.
- *
- * @return string[]
- */
-function proud_admin_grant_role_caps( $role ) {
-	if ( ! is_array( $role ) || ! isset( $role['capabilities'] ) || ! is_array( $role['capabilities'] ) ) {
-		return array();
-	}
-
-	return array_map( 'strval', array_keys( array_filter( $role['capabilities'] ) ) );
 }
 
 /**
@@ -711,8 +903,34 @@ function proud_admin_grant_roles_diff( $old, $new ) {
 }
 
 /**
- * `update_option_{prefix}user_roles` ( $old_value, $value, $option ): one line per role
- * that gained a dangerous capability.
+ * Writes one pc_role_caps_changed line, once per request per blog:kind:role:caps.
+ *
+ * @param string $kind Kind.
+ * @param string $role Role slug ('' for none).
+ * @param array  $caps Cap names.
+ */
+function proud_admin_grant_role_emit( $kind, $role, array $caps ) {
+	$blog_id = function_exists( 'get_current_blog_id' ) ? (int) get_current_blog_id() : 1;
+
+	if ( ! proud_admin_grant_first( $blog_id . ':roles:' . $kind . ':' . $role . ':' . implode( ',', $caps ) ) ) {
+		return;
+	}
+
+	$extra = array( 'kind' => $kind );
+
+	if ( '' !== $role ) {
+		$extra['role'] = $role;
+	}
+
+	if ( $caps ) {
+		$extra['caps_gained'] = $caps;
+	}
+
+	proud_admin_grant_write( proud_admin_grant_format( 'pc_role_caps_changed', 'WordPress role definitions changed', $extra, proud_admin_grant_env() ) );
+}
+
+/**
+ * `update_option_{prefix}user_roles` ( $old_value, $value, $option ).
  *
  * @param mixed  $old_value Old roles.
  * @param mixed  $value     New roles.
@@ -721,25 +939,68 @@ function proud_admin_grant_roles_diff( $old, $new ) {
 function proud_admin_grant_on_roles_updated( $old_value = null, $value = null, $option = '' ) {
 	try {
 		foreach ( proud_admin_grant_roles_diff( $old_value, $value ) as $change ) {
-			$blog_id = function_exists( 'get_current_blog_id' ) ? (int) get_current_blog_id() : 1;
-
-			if ( ! proud_admin_grant_first( $blog_id . ':roles:' . $change['role'] . ':' . implode( ',', $change['caps'] ) ) ) {
-				continue;
-			}
-
-			$extra = array(
-				'kind'        => $change['kind'],
-				'role'        => $change['role'],
-				'caps_gained' => $change['caps'],
-			);
-
-			proud_admin_grant_write( proud_admin_grant_format( 'pc_role_caps_changed', 'WordPress role gained a dangerous capability', $extra, proud_admin_grant_env() ) );
+			proud_admin_grant_role_emit( $change['kind'], $change['role'], $change['caps'] );
 		}
-	} catch ( \Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement
-		// Observer only.
+	} catch ( \Throwable $e ) {
+		proud_admin_grant_error( 'roles_updated' );
 	}
 }
 
+/**
+ * `add_option_{prefix}user_roles` ( $option, $value ): outside installs, any role other
+ * than administrator holding dangerous caps (stock-editor baseline excluded).
+ *
+ * @param string $option Option name.
+ * @param mixed  $value  Roles.
+ */
+function proud_admin_grant_on_roles_added( $option = '', $value = null ) {
+	try {
+		if ( proud_admin_grant_installing() || ! is_array( $value ) ) {
+			return;
+		}
+
+		foreach ( $value as $slug => $role ) {
+			if ( 'administrator' === $slug ) {
+				continue;
+			}
+
+			$caps = proud_admin_grant_role_danger( (string) $slug, $value );
+
+			if ( $caps ) {
+				proud_admin_grant_role_emit( 'roles_option_added', (string) $slug, $caps );
+			}
+		}
+	} catch ( \Throwable $e ) {
+		proud_admin_grant_error( 'roles_added' );
+	}
+}
+
+/**
+ * `delete_option_{prefix}user_roles` ( $option ): always logged.
+ *
+ * @param string $option Option name.
+ */
+function proud_admin_grant_on_roles_deleted( $option = '' ) {
+	try {
+		proud_admin_grant_role_emit( 'roles_option_deleted', '', array() );
+	} catch ( \Throwable $e ) {
+		proud_admin_grant_error( 'roles_deleted' );
+	}
+}
+
+add_action( 'set_user_role', 'proud_admin_grant_on_set_user_role', 10, 3 );
+add_action( 'add_user_role', 'proud_admin_grant_on_add_user_role', 10, 2 );
+add_action( 'user_register', 'proud_admin_grant_on_user_register', 10, 2 );
+add_action( 'update_user_meta', 'proud_admin_grant_on_meta_before', 10, 4 );
+add_action( 'updated_user_meta', 'proud_admin_grant_on_meta_updated', 10, 4 );
+add_action( 'added_user_meta', 'proud_admin_grant_on_meta_added', 10, 4 );
+add_action( 'update_option_default_role', 'proud_admin_grant_on_default_role_updated', 10, 3 );
+add_action( 'add_option_default_role', 'proud_admin_grant_on_default_role_added', 10, 2 );
+add_action( 'update_option_users_can_register', 'proud_admin_grant_on_register_updated', 10, 3 );
+add_action( 'add_option_users_can_register', 'proud_admin_grant_on_register_added', 10, 2 );
+
 $proud_admin_grant_roles_option = ( isset( $GLOBALS['wpdb'] ) && is_object( $GLOBALS['wpdb'] ) && method_exists( $GLOBALS['wpdb'], 'get_blog_prefix' ) ? $GLOBALS['wpdb']->get_blog_prefix() : ( isset( $GLOBALS['table_prefix'] ) ? $GLOBALS['table_prefix'] : 'wp_' ) ) . 'user_roles';
 add_action( 'update_option_' . $proud_admin_grant_roles_option, 'proud_admin_grant_on_roles_updated', 10, 3 );
+add_action( 'add_option_' . $proud_admin_grant_roles_option, 'proud_admin_grant_on_roles_added', 10, 2 );
+add_action( 'delete_option_' . $proud_admin_grant_roles_option, 'proud_admin_grant_on_roles_deleted', 10, 1 );
 unset( $proud_admin_grant_roles_option );

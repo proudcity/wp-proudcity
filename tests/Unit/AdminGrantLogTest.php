@@ -14,12 +14,27 @@ final class AdminGrantLogTest extends TestCase {
 	/** @var string[] */
 	private $lines = array();
 
+	/** @var array */
+	private $rolesMap = array();
+
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
 		$this->lines = array();
 		proud_admin_grant_first( '', true );
 		proud_admin_grant_sink( array( $this, 'capture' ) );
+
+		$this->rolesMap = array(
+			'administrator' => array( 'capabilities' => array( 'manage_options' => true, 'edit_users' => true, 'unfiltered_html' => true ) ),
+			'editor'        => array( 'capabilities' => array( 'edit_posts' => true, 'unfiltered_html' => true ) ),
+			'subscriber'    => array( 'capabilities' => array( 'read' => true ) ),
+			'shopmgr'       => array( 'capabilities' => array( 'read' => true, 'manage_options' => true, 'unfiltered_html' => true ) ),
+		);
+		Functions\when( 'wp_roles' )->alias(
+			function () {
+				return (object) array( 'roles' => $this->rolesMap );
+			}
+		);
 
 		$GLOBALS['wpdb'] = new class() {
 			public function get_blog_prefix() {
@@ -159,7 +174,6 @@ final class AdminGrantLogTest extends TestCase {
 
 		proud_admin_grant_on_meta_added( 1, 5, 'wp_user_level', array( 'administrator' => true ) );
 		proud_admin_grant_on_meta_added( 1, 5, 'wp_capabilities', array( 'subscriber' => true ) );
-		proud_admin_grant_on_meta_added( 1, 5, 'wp_capabilities', array( 'administrator' => false ) );
 		proud_admin_grant_on_meta_added( 1, 5, 'other_capabilities', array( 'administrator' => true ) );
 		$this->assertCount( 0, $this->lines );
 
@@ -256,7 +270,11 @@ final class AdminGrantLogTest extends TestCase {
 		proud_admin_grant_on_add_user_role( 5, 'administrator' );
 		proud_admin_grant_on_user_register( 6 );
 		proud_admin_grant_on_set_user_role( 7, 'administrator', array() );
-		$this->assertCount( 0, $this->lines );
+		$this->assertCount( 3, $this->lines );
+		foreach ( $this->lines as $i => $_ ) {
+			$this->assertSame( 'pc_admin_grant_log_error', $this->decoded( $i )['event'] );
+		}
+		$this->lines = array();
 
 		Functions\when( 'wp_json_encode' )->alias(
 			function () {
@@ -266,7 +284,8 @@ final class AdminGrantLogTest extends TestCase {
 		$this->stubUser();
 		proud_admin_grant_on_add_user_role( 8, 'administrator' );
 		proud_admin_grant_on_default_role_added( 'default_role', 'administrator' );
-		$this->assertCount( 0, $this->lines );
+		$this->assertCount( 2, $this->lines );
+		$this->assertSame( 'pc_admin_grant_log_error', $this->decoded( 0 )['event'] );
 	}
 
 	public function test_fallback_line_when_encoding_fails(): void {
@@ -280,7 +299,7 @@ final class AdminGrantLogTest extends TestCase {
 	}
 
 	public function test_default_role_administrator(): void {
-		proud_admin_grant_on_default_role_updated( 'subscriber', 'editor', 'default_role' );
+		proud_admin_grant_on_default_role_updated( 'editor', 'subscriber', 'default_role' );
 		$this->assertCount( 0, $this->lines );
 
 		proud_admin_grant_on_default_role_updated( 'subscriber', 'administrator', 'default_role' );
@@ -424,6 +443,153 @@ final class AdminGrantLogTest extends TestCase {
 			}
 		);
 		proud_admin_grant_on_roles_updated( $old, $new );
+		$this->assertCount( 2, $this->lines );
+		$this->assertSame( 'pc_admin_grant_log_error', $this->decoded( 1 )['event'] );
+	}
+
+	private function capsUpdate( int $user, $before, $after ): void {
+		Functions\when( 'get_user_meta' )->justReturn( $before );
+		proud_admin_grant_on_meta_before( 1, $user, 'wp_capabilities' );
+		proud_admin_grant_on_meta_updated( 1, $user, 'wp_capabilities', $after );
+	}
+
+	public function test_administrator_key_counts_whatever_its_value(): void {
+		$this->stubUser();
+		foreach ( array( false, 0, '' ) as $i => $val ) {
+			proud_admin_grant_first( '', true );
+			$this->lines = array();
+			$this->capsUpdate( 5, array( 'subscriber' => true ), array( 'administrator' => $val ) );
+			$this->assertCount( 1, $this->lines, 'value #' . $i );
+			$this->assertSame( 'administrator_role', $this->decoded( 0 )['kind'] );
+		}
+		$this->assertTrue( proud_admin_grant_caps_have_admin( array( 'administrator' => false ) ) );
+		$this->assertFalse( proud_admin_grant_caps_have_admin( array( 'editor' => true ) ) );
+	}
+
+	public function test_direct_dangerous_cap_on_a_user_logs_user_caps_gained(): void {
+		$this->stubUser();
+		$this->capsUpdate( 5, array( 'subscriber' => true ), array( 'subscriber' => true, 'manage_options' => true, 'unfiltered_html' => true, 'read' => true ) );
+		$data = $this->decoded( 0 );
+		$this->assertSame( 'pc_admin_granted', $data['event'] );
+		$this->assertSame( 'user_caps_gained', $data['kind'] );
+		$this->assertSame( array( 'manage_options', 'unfiltered_html' ), $data['caps_gained'] );
+	}
+
+	public function test_direct_cap_with_false_value_is_not_gained(): void {
+		$this->stubUser();
+		$this->capsUpdate( 5, array( 'subscriber' => true ), array( 'subscriber' => true, 'manage_options' => false ) );
+		$this->assertCount( 0, $this->lines );
+	}
+
+	public function test_dangerous_role_assignment_logs_but_editor_does_not(): void {
+		$this->stubUser();
+		$this->capsUpdate( 5, array( 'subscriber' => true ), array( 'editor' => true ) );
+		$this->assertCount( 0, $this->lines );
+
+		$this->capsUpdate( 6, array( 'subscriber' => true ), array( 'shopmgr' => true ) );
+		$data = $this->decoded( 0 );
+		$this->assertSame( 'user_caps_gained', $data['kind'] );
+		$this->assertSame( array( 'manage_options' ), $data['caps_gained'] );
+	}
+
+	public function test_existing_dangerous_caps_do_not_repeat(): void {
+		$this->stubUser();
+		$this->capsUpdate( 5, array( 'shopmgr' => true ), array( 'shopmgr' => true, 'editor' => true ) );
+		$this->assertCount( 0, $this->lines );
+	}
+
+	public function test_role_hooks_for_non_admin_roles(): void {
+		$this->stubUser();
+		proud_admin_grant_on_set_user_role( 5, 'editor', array( 'subscriber' ) );
+		proud_admin_grant_on_add_user_role( 5, 'editor' );
+		$this->assertCount( 0, $this->lines );
+
+		proud_admin_grant_on_set_user_role( 6, 'shopmgr', array( 'subscriber' ) );
+		$this->assertSame( 'user_caps_gained', $this->decoded( 0 )['kind'] );
+		proud_admin_grant_on_set_user_role( 7, 'shopmgr', array( 'shopmgr' ) );
+		proud_admin_grant_on_add_user_role( 8, 'shopmgr' );
+		$this->assertCount( 2, $this->lines );
+	}
+
+	public function test_promote_demote_promote_logs_twice(): void {
+		$this->stubUser();
+		$this->capsUpdate( 5, array( 'subscriber' => true ), array( 'administrator' => true ) );
 		$this->assertCount( 1, $this->lines );
+		$this->capsUpdate( 5, array( 'administrator' => true ), array( 'subscriber' => true ) );
+		$this->assertCount( 1, $this->lines );
+		$this->capsUpdate( 5, array( 'subscriber' => true ), array( 'administrator' => true ) );
+		$this->assertCount( 2, $this->lines );
+
+		proud_admin_grant_on_set_user_role( 9, 'administrator', array( 'subscriber' ) );
+		proud_admin_grant_on_set_user_role( 9, 'subscriber', array( 'administrator' ) );
+		proud_admin_grant_on_set_user_role( 9, 'administrator', array( 'subscriber' ) );
+		$this->assertCount( 4, $this->lines );
+	}
+
+	public function test_default_role_changes_other_than_subscriber(): void {
+		proud_admin_grant_on_default_role_updated( 'editor', 'subscriber', 'default_role' );
+		$this->assertCount( 0, $this->lines );
+
+		proud_admin_grant_on_default_role_updated( 'subscriber', 'editor', 'default_role' );
+		$data = $this->decoded( 0 );
+		$this->assertSame( 'default_role_changed', $data['kind'] );
+		$this->assertSame( 'editor', $data['new_value'] );
+		$this->assertSame( 'subscriber', $data['old_value'] );
+	}
+
+	public function test_roles_option_deleted_always_logs(): void {
+		proud_admin_grant_on_roles_deleted( 'wp_user_roles' );
+		$data = $this->decoded( 0 );
+		$this->assertSame( 'pc_role_caps_changed', $data['event'] );
+		$this->assertSame( 'roles_option_deleted', $data['kind'] );
+		$this->assertArrayNotHasKey( 'role', $data );
+	}
+
+	public function test_roles_option_added(): void {
+		proud_admin_grant_on_roles_added( 'wp_user_roles', $this->rolesMap );
+		// administrator skipped, editor (baseline only) skipped, subscriber has none; shopmgr logs manage_options only.
+		$this->assertCount( 1, $this->lines );
+		$data = $this->decoded( 0 );
+		$this->assertSame( 'roles_option_added', $data['kind'] );
+		$this->assertSame( 'shopmgr', $data['role'] );
+		$this->assertSame( array( 'manage_options' ), $data['caps_gained'] );
+	}
+
+	public function test_roles_option_added_skipped_while_installing(): void {
+		Functions\when( 'wp_installing' )->justReturn( true );
+		proud_admin_grant_on_roles_added( 'wp_user_roles', $this->rolesMap );
+		proud_admin_grant_on_default_role_added( 'default_role', 'editor' );
+		$this->assertCount( 0, $this->lines );
+	}
+
+	public function test_new_hooks_registered(): void {
+		$hooks = array_column( $GLOBALS['proud_admin_grant_registered'], 0 );
+		$this->assertContains( 'add_option_wp_user_roles', $hooks );
+		$this->assertContains( 'delete_option_wp_user_roles', $hooks );
+	}
+
+	public function test_error_line_is_fixed_literal_and_never_throws(): void {
+		proud_admin_grant_error( 'meta"x' );
+		$data = $this->decoded( 0 );
+		$this->assertSame( 'pc_admin_grant_log_error', $data['event'] );
+		$this->assertSame( 'metax', $data['where'] );
+
+		proud_admin_grant_sink(
+			function () {
+				throw new \RuntimeException( 'sink' );
+			}
+		);
+		proud_admin_grant_error( 'x' );
+		$this->assertTrue( true );
+	}
+
+	public function test_peer_logged_next_to_ip(): void {
+		$this->stubUser();
+		$_SERVER['PROUD_PEER_ADDR'] = '10.8.0.5';
+		proud_admin_grant_on_add_user_role( 5, 'administrator' );
+		unset( $_SERVER['PROUD_PEER_ADDR'] );
+		$data = $this->decoded( 0 );
+		$this->assertSame( '10.8.0.5', $data['peer'] );
+		$this->assertSame( '203.0.113.9', $data['ip'] );
 	}
 }
