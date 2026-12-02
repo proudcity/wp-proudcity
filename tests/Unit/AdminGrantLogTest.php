@@ -347,20 +347,32 @@ final class AdminGrantLogTest extends TestCase {
 		$this->assertCount( 2, $this->lines );
 	}
 
-	public function test_write_cli_uses_proc_then_falls_back(): void {
+	public function test_write_cli_uses_relay(): void {
 		proud_admin_grant_sink( false );
 		$file = tempnam( sys_get_temp_dir(), 'pcd526' );
 
-		proud_admin_grant_write( '{"a":1}', 'cli', $file );
-		$this->assertSame( "{\"a\":1}\n", file_get_contents( $file ) );
+		// Line goes over stdin only, so a shell-hostile line is written verbatim.
+		$line = '{"a":"$(touch /nonexistent)`x`; \'q\'"}';
+		proud_admin_grant_write( $line, 'cli', array( '/bin/sh', '-c', 'cat >> "$1"', 'sh', $file ) );
+		$this->assertSame( $line . "\n", file_get_contents( $file ) );
 		unlink( $file );
 
-		$log = tempnam( sys_get_temp_dir(), 'pcd526log' );
-		$old = ini_set( 'error_log', $log );
-		// Not writable path: falls through to error_log(..., 3, 'php://stderr'), which must not throw.
-		$this->assertNull( proud_admin_grant_write( '{"b":2}', 'cli', '/nonexistent-dir/fd/2' ) );
+		$this->assertTrue( proud_admin_grant_relay( 'x', array( '/bin/sh', '-c', 'cat >/dev/null' ) ) );
+		$this->assertFalse( proud_admin_grant_relay( 'x', array( '/bin/sh', '-c', 'cat >/dev/null; exit 3' ) ) );
+	}
+
+	public function test_write_cli_falls_back_when_relay_fails(): void {
+		proud_admin_grant_sink( false );
+		$out = tempnam( sys_get_temp_dir(), 'pcd526out' );
+		$old = ini_set( 'error_log', '' );
+
+		// proc_open of a missing binary fails (false or non-zero exit): must not throw, must fall back.
+		$this->assertFalse( proud_admin_grant_relay( 'x', array( '/nonexistent/relay-binary' ) ) );
+		ob_start();
+		$this->assertNull( proud_admin_grant_write( '{"b":2}', 'cli', array( '/nonexistent/relay-binary' ) ) );
+		ob_end_clean();
 		ini_set( 'error_log', (string) $old );
-		unlink( $log );
+		unlink( $out );
 	}
 
 	private function roles( array $map ): array {

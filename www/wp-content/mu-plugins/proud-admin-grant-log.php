@@ -46,8 +46,10 @@
  *
  *              Where it writes: web requests use php://stdout. WP-CLI and the cron runner
  *              run through `kubectl exec`, whose stdout goes back to the kubectl client and
- *              never reaches the container log, so the CLI writes to /proc/1/fd/1 (Apache's
- *              stdout, PID 1) and falls back to php://stdout.
+ *              never reaches the container log, so the CLI appends to /proc/1/fd/1 (Apache's
+ *              stdout, PID 1) through an `sh -c 'cat >> /proc/1/fd/1'` relay (PHP can't
+ *              open that magic symlink itself: it resolves to /proc/1/fd/pipe:[N] and
+ *              fails) and falls back to php://stdout.
  *
  *              An mu-plugin on purpose: it can't be deactivated from wp-admin by someone
  *              holding a fresh admin account, and it is loaded before regular plugins.
@@ -477,14 +479,63 @@ function proud_admin_grant_format( $event, $message, array $extra, array $env ) 
 }
 
 /**
- * Writes one line to stdout. CLI: /proc/1/fd/1 first, php://stdout when that isn't
- * writable. Everything else: php://stdout.
+ * Appends a line to PID 1's stdout through a tiny `sh` relay. PHP can't open
+ * /proc/1/fd/1 itself: its path resolution expands the magic symlink to the literal
+ * `/proc/1/fd/pipe:[NNN]` and fails with ENOENT, while the shell opens it fine. The
+ * command is an array (no shell parsing of anything we pass) and the line only travels
+ * over the child's stdin.
  *
- * @param string      $line Log line without trailing newline.
- * @param string|null $sapi PHP_SAPI by default.
- * @param string      $proc Path of PID 1's stdout (overridable for tests).
+ * @param string $line  Log line without trailing newline.
+ * @param array  $relay Command and arguments (overridable for tests).
+ *
+ * @return bool True when the relay ran and exited 0.
  */
-function proud_admin_grant_write( $line, $sapi = null, $proc = '/proc/1/fd/1' ) {
+function proud_admin_grant_relay( $line, array $relay = array( '/bin/sh', '-c', 'cat >> /proc/1/fd/1' ) ) {
+	if ( ! function_exists( 'proc_open' ) ) {
+		return false;
+	}
+
+	$pipes = array();
+	$proc  = @proc_open( // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		$relay,
+		array(
+			0 => array( 'pipe', 'r' ),
+			1 => array( 'pipe', 'w' ),
+			2 => array( 'pipe', 'w' ),
+		),
+		$pipes
+	);
+
+	if ( ! is_resource( $proc ) ) {
+		return false;
+	}
+
+	if ( isset( $pipes[0] ) && is_resource( $pipes[0] ) ) {
+		@fwrite( $pipes[0], $line . "\n" ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions
+		fclose( $pipes[0] ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+	}
+
+	// Pipes rather than 'file' => /dev/null: a 'file' descriptor spec fails (EBADF) when the
+	// parent's stdin is closed or odd, as under PHPUnit. The child writes nothing we need.
+	foreach ( array( 1, 2 ) as $i ) {
+		if ( isset( $pipes[ $i ] ) && is_resource( $pipes[ $i ] ) ) {
+			fclose( $pipes[ $i ] ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		}
+	}
+
+	return 0 === proc_close( $proc );
+}
+
+/**
+ * Writes one line to stdout. CLI: the sh relay into PID 1's stdout (what the container
+ * log collects), falling back to php://stdout (the kubectl exec caller's terminal, not
+ * the container log) when the relay fails. Everything else: php://stdout.
+ *
+ * @param string      $line  Log line without trailing newline.
+ * @param string|null $sapi  PHP_SAPI by default.
+ * @param array|null  $relay Relay command override for tests.
+ */
+function proud_admin_grant_write( $line, $sapi = null, $relay = null ) {
 	$sink = proud_admin_grant_sink();
 
 	if ( null !== $sink ) {
@@ -496,7 +547,7 @@ function proud_admin_grant_write( $line, $sapi = null, $proc = '/proc/1/fd/1' ) 
 		$sapi = PHP_SAPI;
 	}
 
-	if ( 'cli' === $sapi && false !== @file_put_contents( $proc, $line . "\n", FILE_APPEND ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions
+	if ( 'cli' === $sapi && ( null === $relay ? proud_admin_grant_relay( $line ) : proud_admin_grant_relay( $line, $relay ) ) ) {
 		return;
 	}
 
