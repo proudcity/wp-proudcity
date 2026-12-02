@@ -132,3 +132,12 @@ define( 'PROUD_BLOCK_ANON_POST_PLUGIN', dirname( __DIR__ ) . '/www/wp-content/mu
 if ( file_exists( PROUD_BLOCK_ANON_POST_PLUGIN ) ) {
 	require_once PROUD_BLOCK_ANON_POST_PLUGIN;
 }
+
+define( 'PROUD_ADMIN_GRANT_LOG_PLUGIN', dirname( __DIR__ ) . '/www/wp-content/mu-plugins/proud-admin-grant-log.php' );
+
+if ( file_exists( PROUD_ADMIN_GRANT_LOG_PLUGIN ) ) {
+	$proud_test_actions_before = isset( $GLOBALS['proud_test_added_actions'] ) ? $GLOBALS['proud_test_added_actions'] : array();
+	require_once PROUD_ADMIN_GRANT_LOG_PLUGIN;
+	// Other tests reset proud_test_added_actions; keep this plugin's own registrations.
+	$GLOBALS['proud_admin_grant_registered'] = array_slice( $GLOBALS['proud_test_added_actions'], count( $proud_test_actions_before ) );
+}
