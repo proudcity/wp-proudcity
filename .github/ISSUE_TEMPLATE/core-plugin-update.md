@@ -97,7 +97,7 @@ The `migration-watcher` CronJob runs this weekly and files a `migration-drift` i
     --allow-root --path=/app/wordpress
   ```
   `0` (or only the front page's own attached images) means the bug is back
-- **open security issues (present in 6.3.0 and 6.3.2), reported privately to JoomUnited** — tracked on pc-dev-issues#261; report text in `~/Documents/developers/Github Issue Notes/3019 - JoomUnited WPMF security report draft.md`:
+- **open security issues (present in 6.3.0 and 6.3.2), private JoomUnited report pending** — tracked on pc-dev-issues#261; report text in `~/Documents/developers/Github Issue Notes/3019 - JoomUnited WPMF security report draft.md`:
   - **Medium, stored XSS:** `galleryBlockUpdateImageInfos()` (`wp_ajax_gallery_block_update_image_infos`, `class/class-display-gallery.php` ~1215) saves `$_REQUEST['custom_link']` raw to `_wpmf_gallery_custom_image_link`, and `galleryAttachmentFieldsToEdit()` (~995) prints it inside `value="..."` with no `esc_attr()`. An Author can store a payload that runs when an Editor/Admin opens the image in the Media Library
   - **Low, missing per-post check:** `updateLink()` (`update_link` action, `class/class-main.php` ~6239) checks only `upload_files`, not `edit_post` on `$_POST['id']`, so an Author can change the gallery link/target on someone else's image (open redirect, not XSS)
 - [ ] **check the security ticket for a reply or a fix version** (add the ticket number here once it is filed)
