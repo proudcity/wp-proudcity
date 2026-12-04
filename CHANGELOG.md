@@ -4,6 +4,7 @@
   - `Dockerfile`: `.git` is removed from `wp-content/plugins` and `wp-content/themes` in the same `RUN` as `composer install`, so it never lands in an image layer.
   - `bin/entrypoint.sh`: the same removal runs after the `WORDPRESS_PLUGINS` / `WORDPRESS_THEMES` clones. Set `STRIP_GIT_DIRS=0` to skip it. Any local docker setup that bind-mounts a working copy over `/app/wordpress` needs this (`docker-compose.yml.example` sets it), or container start deletes your local `.git` directories.
   - `etc/apache-vhost.conf`: `RedirectMatch 404` on any dot-path except `/.well-known/`, so `.git`, `.env`, `.github` and the like return 404 even if a request skips HAProxy.
+  - Deployed 2026-12-04. Test: `staging-c6bee93`, release `2026.12.04.0744` (48 updated, 0 failed; the db-update failures were all the Redis step). Prod: `master-dc03022`, release `2026.12.04.0748`, williamscountynd and wwwproudcity first, then all sites (102 updated, 0 failed, no drift, db updates clean). Checked inside the pods, bypassing HAProxy: no `.git` under plugins/themes on any of the 102 prod sites; `.git/config`, `.env` and `.htaccess` return 404; `/.well-known/security.txt`, pages, REST and static assets return 200. On johnsoncitytx, the Qualys path `gravityforms/.git/config` now returns 404.
 
 ## 2026-12-03
 
