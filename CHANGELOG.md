@@ -1,3 +1,10 @@
+## 2026-12-04
+
+- Stop serving plugin and theme `.git` directories (Refs proudcity/pc-dev-issues#542). Composer's git-source installs and the entrypoint's runtime `git clone` left `.git` in 37 plugins and the theme, and Apache served them. A Qualys scan got `gravityforms/.git/config` on johnsoncitytx on 2026-11-28, before HAProxy enforcement. Three layers now:
+  - `Dockerfile`: `.git` is removed from `wp-content/plugins` and `wp-content/themes` in the same `RUN` as `composer install`, so it never lands in an image layer.
+  - `bin/entrypoint.sh`: the same removal runs after the `WORDPRESS_PLUGINS` / `WORDPRESS_THEMES` clones. Set `STRIP_GIT_DIRS=0` to skip it. Any local docker setup that bind-mounts a working copy over `/app/wordpress` needs this (`docker-compose.yml.example` sets it), or container start deletes your local `.git` directories.
+  - `etc/apache-vhost.conf`: `RedirectMatch 404` on any dot-path except `/.well-known/`, so `.git`, `.env`, `.github` and the like return 404 even if a request skips HAProxy.
+
 ## 2026-12-03
 
 - Accessibility fixes from the VPAT review (pc-dev-issues#388), shipped together:

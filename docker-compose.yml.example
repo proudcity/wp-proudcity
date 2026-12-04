@@ -42,6 +42,11 @@ services:
       #WORDPRESS_DB_PORT: "**LinkMe**"
       HOST: localhost:8000
       APP: beta
+      # Keep this at "0" while ./wordpress is bind-mounted over /app/wordpress.
+      # Without it, bin/entrypoint.sh deletes every plugin and theme .git
+      # directory on container start, which here means your local checkouts
+      # (pc-dev-issues#542).
+      STRIP_GIT_DIRS: "0"
       WORDPRESS_AUTH_KEY:
       WORDPRESS_SECURE_AUTH_KEY:
       WORDPRESS_LOGGED_IN_KEY:
