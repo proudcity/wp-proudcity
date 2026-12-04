@@ -1,5 +1,7 @@
 ## 2026-12-04
 
+- PHP 8.3.37 -> **8.4.28** (`FROM php:8.4.28-apache-trixie`, the 2026-11-19 security release: the same 13 CVEs as the 8.3.37 pin plus CVE-2026-129501) (Refs #2984). `session.sid_length` and `session.sid_bits_per_character` are commented out of `etc/php.ini`: both are deprecated in 8.4 and logged a startup warning from every PHP process. 8.4's defaults (32 chars x 4 bits) give the same session ID entropy. Before this: a PHPCompatibility scan of the full prod plugin set found 0 new errors (322 deprecations, none fatal); the test namespace soaked on 8.4 from 2026-11-30 to 2026-12-03 with no PHP errors specific to 8.4, 0 restarts and 0 OOMs. The one new 8.4 log line (auth0 implicit nullable) was fixed in #3039.
+
 - Stop serving plugin and theme `.git` directories (Refs proudcity/pc-dev-issues#542). Composer's git-source installs and the entrypoint's runtime `git clone` left `.git` in 37 plugins and the theme, and Apache served them. A Qualys scan got `gravityforms/.git/config` on johnsoncitytx on 2026-11-28, before HAProxy enforcement. Three layers now:
   - `Dockerfile`: `.git` is removed from `wp-content/plugins` and `wp-content/themes` in the same `RUN` as `composer install`, so it never lands in an image layer.
   - `bin/entrypoint.sh`: the same removal runs after the `WORDPRESS_PLUGINS` / `WORDPRESS_THEMES` clones. Set `STRIP_GIT_DIRS=0` to skip it. Any local docker setup that bind-mounts a working copy over `/app/wordpress` needs this (`docker-compose.yml.example` sets it), or container start deletes your local `.git` directories.
