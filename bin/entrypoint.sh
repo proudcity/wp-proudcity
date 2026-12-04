@@ -187,6 +187,24 @@ if [[ $GOOGLE_GIT_TOKEN ]]; then
 
 fi
 
+# Remove .git directories from plugins and themes (pc-dev-issues#542). The
+# Dockerfile strips the composer-installed ones; this catches the repos cloned
+# above from WORDPRESS_PLUGINS / WORDPRESS_THEMES. Nothing at runtime needs
+# them, and Apache would otherwise serve the full source and history.
+# Scoped to plugins/ and themes/ only -- never uploads, which is GCS-backed.
+#
+# Local docker setups that bind-mount a working copy over /app/wordpress (see
+# docker-compose.yml.example) must set STRIP_GIT_DIRS=0, or this deletes the
+# .git directories in the developer's checkout.
+if [[ "${STRIP_GIT_DIRS:-1}" != "0" ]]; then
+    # Never fail the container over this (Apache's dot-path rule still blocks
+    # access), but say so in the pod log if something was left behind.
+    find /app/wordpress/wp-content/plugins /app/wordpress/wp-content/themes -name .git -prune -exec rm -rf {} + \
+        || echo "WARNING: could not remove every .git directory from plugins/themes (pc-dev-issues#542)"
+else
+    echo "STRIP_GIT_DIRS=0: leaving .git directories in plugins and themes"
+fi
+
 # robots.txt is owned by the proud-robots.php mu-plugin via WordPress's robots_txt filter
 # (wp-proudcity#2846). Remove any leftover physical file so Apache doesn't serve it
 # before WP gets the request.
@@ -202,7 +220,9 @@ apache_workers_compute
 
 # enable redis requires the Redis Cache plugin to be active
 echo "Enabling Redis"
-wp plugin activate redis-cache
+# stdout to /dev/null: a WP_DEBUG warning printed to stdout must not be able to forge a
+# proud-admin-grant-log event line (pc-dev-issues#526). stderr stays.
+wp plugin activate redis-cache >/dev/null
 
 # Install the object-cache.php drop-in directly instead of `wp redis enable`,
 # which flushes the site's Redis database every time the container starts

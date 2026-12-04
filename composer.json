@@ -15,11 +15,11 @@
             "package": {
                 "name": "proudcity/wp-media-folder",
                 "type": "wordpress-plugin",
-                "version": "6.3.0",
+                "version": "6.3.2",
                 "source": {
                     "type": "git",
                     "url": "git@github.com:/proudcity/wp-media-folder.git",
-                    "reference": "6.3.0"
+                    "reference": "6.3.2"
                 }
             }
         },
@@ -80,11 +80,11 @@
             "package": {
                 "name": "proudcity/wp-proud-admin-menu",
                 "type": "wordpress-plugin",
-                "version": "2026.03.18.0902",
+                "version": "2026.11.30.1336",
                 "source": {
                     "type": "git",
                     "url": "git@github.com:/proudcity/wp-proud-admin-menu.git",
-                    "reference": "2026.03.18.0902"
+                    "reference": "2026.11.30.1336"
                 }
             }
         },
@@ -171,11 +171,11 @@
             "package": {
                 "name": "proudcity/auth0",
                 "type": "wordpress-plugin",
-                "version": "2026.11.30.1117",
+                "version": "2026.11.30.1336",
                 "source": {
                     "type": "git",
                     "url": "https://github.com/proudcity/wp-auth0-legacy.git",
-                    "reference": "2026.11.30.1117"
+                    "reference": "2026.11.30.1336"
                 }
             }
         },
@@ -184,11 +184,11 @@
             "package": {
                 "name": "proudcity/wp-proud-core",
                 "type": "wordpress-plugin",
-                "version": "2026.11.19.1714",
+                "version": "2026.12.03.1507",
                 "source": {
                     "type": "git",
                     "url": "https://github.com/proudcity/wp-proud-core.git",
-                    "reference": "2026.11.19.1714"
+                    "reference": "2026.12.03.1507"
                 }
             }
         },
@@ -210,11 +210,11 @@
             "package": {
                 "name": "proudcity/wp-proud-search",
                 "type": "wordpress-plugin",
-                "version": "2026.10.07.1307",
+                "version": "2026.12.03.0735",
                 "source": {
                     "type": "git",
                     "url": "https://github.com/proudcity/wp-proud-search.git",
-                    "reference": "2026.10.07.1307"
+                    "reference": "2026.12.03.0735"
                 }
             }
         },
@@ -496,11 +496,11 @@
             "package": {
                 "name": "proudcity/wp-proud-theme",
                 "type": "wordpress-theme",
-                "version": "2026.11.05.1505",
+                "version": "2026.12.03.0735",
                 "source": {
                     "type": "git",
                     "url": "https://github.com/proudcity/wp-proud-theme.git",
-                    "reference": "2026.11.05.1505"
+                    "reference": "2026.12.03.0735"
                 }
             }
         }
@@ -509,8 +509,8 @@
         "php": ">=8.0",
         "composer/installers": "1.*",
         "johnpbloch/wordpress": "7.1.5",
-        "proudcity/auth0": "2026.11.30.1117",
-        "proudcity/wp-media-folder": "6.3.0",
+        "proudcity/auth0": "2026.11.30.1336",
+        "proudcity/wp-media-folder": "6.3.2",
         "proudcity/proudcity-link-scanner": "2026.10.27.1304",
         "proudcity/gravityforms": "3.2.3.1",
         "proudcity/gravityformsrecaptcha": "2.2.3",
@@ -554,9 +554,9 @@
         "wpackagist-plugin/wp-fullcalendar": "1.6.1",
         "proudcity/intuitive-custom-post-order": "3.2.0",
         "proudcity/proudcity-quick-menu": "2026.08.19.1030",
-        "proudcity/wp-proud-core": "2026.11.19.1714",
+        "proudcity/wp-proud-core": "2026.12.03.1507",
         "proudcity/wp-proud-agency": "2026.11.18.1220",
-        "proudcity/wp-proud-search": "2026.10.07.1307",
+        "proudcity/wp-proud-search": "2026.12.03.0735",
         "proudcity/wp-proud-search-elastic": "2026.09.10.1655",
         "proudcity/wp-proud-payment": "2026.04.21.0952",
         "proudcity/wp-proud-document": "2026.10.26.1425",
@@ -568,13 +568,13 @@
         "proudcity/wp-proud-actions-app": "2026.11.05.1045",
         "proudcity/wp-proud-topic": "2026.11.18.1220",
         "proudcity/wp-proud-admin": "2026.09.22.1146",
-        "proudcity/wp-proud-admin-menu": "2026.03.18.0902",
+        "proudcity/wp-proud-admin-menu": "2026.11.30.1336",
         "proudcity/wp-proud-custom-roles": "2026.11.26.1128",
         "proudcity/wp-proud-admin-theme": "2024.11.14.1330",
         "proudcity/wp-proud-seeclickfix": "1.134.0",
         "proudcity/wp-proud-dashboard": "2025.05.13.1151",
         "proudcity/wp-proud-subsite": "1.134.0",
-        "proudcity/wp-proud-theme": "2026.11.05.1505",
+        "proudcity/wp-proud-theme": "2026.12.03.0735",
         "proudcity/wp-proud-ip-block": "2022.11.08.1334"
     },
     "extra": {

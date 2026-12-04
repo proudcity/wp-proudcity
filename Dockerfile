@@ -91,7 +91,13 @@ WORKDIR /app
 # Install composer.json file
 RUN curl -k -o /tmp/composer.phar https://getcomposer.org/download/2.8.3/composer.phar \
     && mv /tmp/composer.phar /usr/local/bin/composer && chmod a+x /usr/local/bin/composer
-RUN --mount=type=ssh php -dmemory_limit=128M /usr/local/bin/composer install
+# Composer installs our plugins and themes from git source, so each one lands
+# with its .git directory: full history, private repo source and paid plugin
+# source, sitting in the web root (pc-dev-issues#542). Nothing at runtime needs
+# them. Strip them in this same RUN so they never reach an image layer; a
+# delete in a later RUN would still ship them in this layer.
+RUN --mount=type=ssh php -dmemory_limit=128M /usr/local/bin/composer install \
+    && find /app/wordpress/wp-content/plugins /app/wordpress/wp-content/themes -name .git -prune -exec rm -rf {} +
 
 # Explode out the gravityforms plugins in modules/*
 #RUN   cp -r /app/wordpress/wp-content/plugins/gravityforms/modules/* /app/wordpress/wp-content/plugins && rm -r /app/wordpress/wp-content/plugins/gravityforms/modules
