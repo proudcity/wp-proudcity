@@ -23,6 +23,17 @@
     RewriteRule ^[^/]+\.(php|phtml|php[0-9]?|asp|aspx|jsp|cgi|pl)$ - [F,L]
 </IfModule>
 
+# Missing static files under WordPress's own asset folders -> plain Apache 404 (wp-proudcity#2977).
+# Without this the catch-all below sends /wp-includes/js/<random>.js etc. to index.php, so every
+# such request boots WordPress to render a 404. HAProxy's per-site ceiling never refuses these
+# paths (real theme/core assets must keep loading during a flood), so they have to be cheap here.
+# Real files are served before this fires (!-f). Same static suffixes as HAProxy's pc_static.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^(wp-includes|wp-admin|wp-content/(themes|plugins|mu-plugins))/.+\.(css|js|mjs|png|jpe?g|gif|svg|webp|avif|ico|bmp|woff2?|ttf|otf|eot|map|mp3|mp4|webm|pdf)$ - [NC,R=404,L]
+</IfModule>
+
 # BEGIN WP Rocket v3.10.9
 # Use UTF-8 encoding for anything served text/plain or text/html
 AddDefaultCharset UTF-8
