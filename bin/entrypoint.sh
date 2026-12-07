@@ -40,7 +40,7 @@ if [[ $GOOGLE_GIT_TOKEN ]]; then
         fi
 
         if [[ -z "$ref" ]]; then
-            git clone -- "$repo"
+            git clone -- "$repo" && record_clone_sha "$label" "$repo"
             echo "Adding ${label} repo: ${repo} in $(pwd) (unpinned, default branch)"
             return
         fi
@@ -50,10 +50,30 @@ if [[ $GOOGLE_GIT_TOKEN ]]; then
         # A pinned clone always lands on a detached HEAD; the advice block that
         # git prints for that is a page of noise per plugin in the pod logs.
         if git -c advice.detachedHead=false clone --depth 1 --branch "$ref" -- "$repo"; then
+            record_clone_sha "$label" "$repo"
             echo "Adding ${label} repo: ${repo} in $(pwd) pinned at ${ref}"
         else
             echo "WARNING: could not clone ${repo} at ref ${ref}; ${label} not installed"
         fi
+    }
+
+    # Record the commit each clone landed on, because the .git directories are
+    # removed further down (pc-dev-issues#542) and the SBOM
+    # (proudcity-kubernetes bin/sbom.sh) needs the commit to tell when an
+    # unpinned plugin changed. One line per clone: kind, dir, repo, sha.
+    # Lives in $HOME (/var/www), outside the docroot (/app/wordpress), and is
+    # rewritten on every start so it only ever describes this pod's clones.
+    GIT_SHAS_FILE="$HOME/git-shas.tsv"
+    : >"$GIT_SHAS_FILE"
+    record_clone_sha() {
+        local label="$1"
+        local repo="$2"
+        local dir sha
+        dir="$(basename "$repo" .git)"
+        sha="$(git -C "$dir" rev-parse HEAD 2>/dev/null)" || return 0
+        # Never write credentials from an https://user:token@host/ URL to disk.
+        [[ "$repo" =~ ^(https?://)[^/]*@(.*)$ ]] && repo="${BASH_REMATCH[1]}${BASH_REMATCH[2]}"
+        printf '%s\t%s\t%s\t%s\n' "$label" "$dir" "$repo" "$sha" >>"$GIT_SHAS_FILE"
     }
 
     # Install other non-free plugins
