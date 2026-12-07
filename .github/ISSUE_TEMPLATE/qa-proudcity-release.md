@@ -3,7 +3,7 @@ name: QA ProudCity release
 about: Quality assurance release checklist.
 title: 'QA: Release [NUMBER]'
 labels: qa
-assignees: curtismchale, kevindherman, lukefretwell
+assignees: curtismchale, kevindherman
 
 ---
 
