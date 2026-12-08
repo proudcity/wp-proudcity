@@ -124,13 +124,16 @@ define('WP_CACHE_KEY_SALT', getenv("HOST"));
 // on db 0, which belongs to another site on the same letter pod, and either
 // site's `wp cache flush` (FLUSHDB) wipes both caches (wp-proudcity#2979).
 // bin/redis-dropin.sh applies the same rule before installing the drop-in;
-// keep the two in step.
+// keep the two in step. "Host set" means a non-empty string, like bash's -n:
+// PHP truthiness would treat "0" as unset while the entrypoint installs the drop-in.
+$proud_redis_host = getenv('WP_REDIS_HOST');
+$proud_redis_has_host = is_string($proud_redis_host) && $proud_redis_host !== '';
 $proud_redis_db = getenv('WP_REDIS_DATABASE');
 $proud_redis_db_ok = is_string($proud_redis_db) && preg_match('/^([0-9]|1[0-5])$/D', $proud_redis_db) === 1;
 
-if (getenv('WP_REDIS_HOST') && $proud_redis_db_ok) {
+if ($proud_redis_has_host && $proud_redis_db_ok) {
     define('WP_REDIS_PREFIX', getenv('HOST'));
-    define('WP_REDIS_HOST', getenv('WP_REDIS_HOST'));
+    define('WP_REDIS_HOST', $proud_redis_host);
     // In-cluster Redis answers in milliseconds; keep these short so an outage costs ~1s per request in graceful mode
     define('WP_REDIS_TIMEOUT', 1);
     define('WP_REDIS_READ_TIMEOUT', 1);
@@ -145,7 +148,7 @@ if (getenv('WP_REDIS_HOST') && $proud_redis_db_ok) {
     if (getenv('WP_REDIS_PASSWORD')) {
         define('WP_REDIS_PASSWORD', getenv('WP_REDIS_PASSWORD'));
     }
-} elseif (getenv('WP_REDIS_HOST')) {
+} elseif ($proud_redis_has_host) {
     // Host without a valid index: run on WordPress's in-memory cache instead of
     // someone else's db 0. If a drop-in is present anyway this turns it into a
     // no-op (object-cache.php:19); without it, the drop-in would try 127.0.0.1
@@ -153,7 +156,7 @@ if (getenv('WP_REDIS_HOST') && $proud_redis_db_ok) {
     // error once per pod start; `wp redis status` shows "Disabled (via config constant)".
     define('WP_REDIS_DISABLED', true);
 }
-unset($proud_redis_db, $proud_redis_db_ok);
+unset($proud_redis_host, $proud_redis_has_host, $proud_redis_db, $proud_redis_db_ok);
 
 // Elasticpress / search settings
 if (getenv('ELASTICSEARCH_HOST')) {

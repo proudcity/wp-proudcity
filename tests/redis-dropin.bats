@@ -2,7 +2,7 @@
 # bats suite for bin/redis-dropin.sh (wp-proudcity#2979).
 #
 # Each test sources the helper in a fresh bash subshell with
-# REDIS_DROPIN_TEST_SRC/_DEST pointing at files under a per-test temp dir, so
+# src/dest arguments pointing at files under a per-test temp dir, so
 # nothing touches a real wp-content. WP_REDIS_HOST/WP_REDIS_DATABASE are set
 # explicitly per test. stdout and stderr are captured separately.
 #
@@ -25,7 +25,7 @@ teardown() {
 
 # install: run redis_dropin_install; stdout -> $output, stderr -> $WORK/stderr
 install_dropin() {
-    run bash -c 'source "$REDIS_DROPIN_SCRIPT"; redis_dropin_install 2>"$WORK/stderr"'
+    run bash -c 'source "$REDIS_DROPIN_SCRIPT"; redis_dropin_install "$REDIS_DROPIN_TEST_SRC" "$REDIS_DROPIN_TEST_DEST" 2>"$WORK/stderr"'
 }
 
 assert_installed() {
@@ -44,6 +44,12 @@ assert_rejected() {
 
 @test "host and DB 0 installs the drop-in" {
     export WP_REDIS_HOST=x WP_REDIS_DATABASE=0
+    install_dropin
+    assert_installed
+}
+
+@test "host \"0\" counts as set (wp-config uses a non-empty check, not truthiness)" {
+    export WP_REDIS_HOST=0 WP_REDIS_DATABASE=3
     install_dropin
     assert_installed
 }

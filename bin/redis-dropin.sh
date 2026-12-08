@@ -3,11 +3,14 @@
 # is set AND WP_REDIS_DATABASE is an explicit 0-15. Otherwise remove any drop-in
 # so the site runs on WordPress's in-memory cache instead of another site's db 0.
 #
-# REDIS_DROPIN_TEST_SRC / REDIS_DROPIN_TEST_DEST exist only for bats.
+# Usage: redis_dropin_install [src] [dest]
+# entrypoint.sh calls it with no arguments; the optional paths exist only for
+# bats. They are arguments, not env vars, so container env can't redirect the
+# cp/rm to another path.
 
 redis_dropin_install() {
-    local src="${REDIS_DROPIN_TEST_SRC:-/app/wordpress/wp-content/plugins/redis-cache/includes/object-cache.php}"
-    local dest="${REDIS_DROPIN_TEST_DEST:-/app/wordpress/wp-content/object-cache.php}"
+    local src="${1:-/app/wordpress/wp-content/plugins/redis-cache/includes/object-cache.php}"
+    local dest="${2:-/app/wordpress/wp-content/object-cache.php}"
 
     if [[ -z ${WP_REDIS_HOST:-} ]]; then
         return 0   # most of the test namespace: no Redis, no drop-in (unchanged)
