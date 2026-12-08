@@ -248,8 +248,9 @@ wp plugin activate redis-cache >/dev/null
 # which flushes the site's Redis database every time the container starts
 # (wp-proudcity#2971). Sites without WP_REDIS_HOST (most of the test namespace)
 # get no drop-in, same as before when `wp redis enable` failed to connect.
-if [[ -n $WP_REDIS_HOST ]]; then
-    cp -f /app/wordpress/wp-content/plugins/redis-cache/includes/object-cache.php /app/wordpress/wp-content/object-cache.php
-fi
+# The helper also refuses a host without an explicit WP_REDIS_DATABASE 0-15
+# (wp-proudcity#2979).
+source /app/bin/redis-dropin.sh
+redis_dropin_install
 
 exec "$@"

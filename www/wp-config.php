@@ -119,13 +119,22 @@ define('WP_CACHE_KEY_SALT', getenv("HOST"));
 
 // Sets up our Redis configuration
 // The WP plugin is required: https://en-ca.wordpress.org/plugins/redis-cache/
-if (getenv('WP_REDIS_HOST')) {
+//
+// WP_REDIS_DATABASE must be an explicit index 0-15. Without one the client stays
+// on db 0, which belongs to another site on the same letter pod, and either
+// site's `wp cache flush` (FLUSHDB) wipes both caches (wp-proudcity#2979).
+// bin/redis-dropin.sh applies the same rule before installing the drop-in;
+// keep the two in step.
+$proud_redis_db = getenv('WP_REDIS_DATABASE');
+$proud_redis_db_ok = is_string($proud_redis_db) && preg_match('/^([0-9]|1[0-5])$/D', $proud_redis_db) === 1;
+
+if (getenv('WP_REDIS_HOST') && $proud_redis_db_ok) {
     define('WP_REDIS_PREFIX', getenv('HOST'));
     define('WP_REDIS_HOST', getenv('WP_REDIS_HOST'));
     // In-cluster Redis answers in milliseconds; keep these short so an outage costs ~1s per request in graceful mode
     define('WP_REDIS_TIMEOUT', 1);
     define('WP_REDIS_READ_TIMEOUT', 1);
-    define('WP_REDIS_DATABASE', getenv('WP_REDIS_DATABASE')); // two sites shouldn't share the same value here
+    define('WP_REDIS_DATABASE', (int) $proud_redis_db); // two sites must never share host + index
     // Fall back to an uncached request if Redis is down or still loading instead of the Redis error page
     define('WP_REDIS_GRACEFUL', true);
     define('WP_REDIS_MAXTTL', 604800); // 7 days, so keys without an expiry still age out
@@ -136,7 +145,15 @@ if (getenv('WP_REDIS_HOST')) {
     if (getenv('WP_REDIS_PASSWORD')) {
         define('WP_REDIS_PASSWORD', getenv('WP_REDIS_PASSWORD'));
     }
+} elseif (getenv('WP_REDIS_HOST')) {
+    // Host without a valid index: run on WordPress's in-memory cache instead of
+    // someone else's db 0. If a drop-in is present anyway this turns it into a
+    // no-op (object-cache.php:19); without it, the drop-in would try 127.0.0.1
+    // with graceful mode off and break every request. entrypoint.sh logs the
+    // error once per pod start; `wp redis status` shows "Disabled (via config constant)".
+    define('WP_REDIS_DISABLED', true);
 }
+unset($proud_redis_db, $proud_redis_db_ok);
 
 // Elasticpress / search settings
 if (getenv('ELASTICSEARCH_HOST')) {
