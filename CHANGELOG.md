@@ -1,3 +1,9 @@
+## 2026-12-08
+
+- **wp-config only uses Redis for an explicit database index (#2979).** `wp-config.php` enables Redis only when `WP_REDIS_DATABASE` is an explicit 0-15; otherwise it defines `WP_REDIS_DISABLED`, so a site with a missing or bad index no longer falls back to Redis database 0 and shares a cache with other tenants. New `bin/redis-dropin.sh` helper, sourced by `bin/entrypoint.sh`, removes the Redis drop-in and logs one ERROR line when the index is bad. Bats tests added. Commits `2816c5c` and `99fc182` (keeps wp-config and the drop-in helper in step on `WP_REDIS_HOST`). Not deployed to prod yet; it ships with the next release.
+
+References: https://github.com/proudcity/wp-proudcity/issues/2979
+
 ## 2026-12-07
 
 - `www/.htaccess`: a missing static file under WordPress's own asset folders (`/wp-includes/`, `/wp-admin/`, `/wp-content/themes/`, `/plugins/`, `/mu-plugins/`; css, js, images, fonts, maps, media, pdf) now gets a plain Apache 404 instead of falling through the catch-all to `index.php`. Before, each such request booted WordPress to render a 404, so a flood of made-up asset URLs (`/wp-includes/js/<random>.js`) cost a full PHP request each. HAProxy's new per-site ceiling (proudcity-kubernetes, log-only since 2026-12-07) never refuses these paths, because real theme and core assets must keep loading during a flood, so they have to be cheap at the origin; this was one of the two items its security review listed before enforcement. Real files are still served (`!-f`). A fleet sweep found no site with a WordPress rewrite rule that serves a virtual file from those folders. The pattern uses `[^/]` rather than `.` so an encoded newline (`%0a`) in the path can't slip past it (security review). Tested on Apache 2.4 with the full `.htaccess` (#2977).
