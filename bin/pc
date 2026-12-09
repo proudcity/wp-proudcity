@@ -339,7 +339,7 @@ class Pc extends Bin
         $newurl = 'http://localhost:8888';
         $oldurl = trim($this->pc('dev wp option get siteurl', true));
         $this->pc('dev wp search-replace "'. $oldurl .'" "'. $newurl .'"');
-        $this->pc('dev wp plugin uninstall --deactivate w3-total-cache elasticpress');
+        $this->pc('dev wp plugin uninstall --deactivate elasticpress');
     }
 
 
@@ -356,7 +356,7 @@ class Pc extends Bin
         $newurl = 'http://localhost:8888';
         $oldurl = trim(shell_exec('wp option get siteurl'));
         passthru('wp search-replace "'. $oldurl .'" "'. $newurl .'"');
-        passthru('wp plugin uninstall --deactivate w3-total-cache elasticpress');
+        passthru('wp plugin uninstall --deactivate elasticpress');
         passthru('wp user update 1 --user_pass=test');
         passthru('open http://localhost:8888/wp-admin');
     }

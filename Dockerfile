@@ -131,16 +131,13 @@ RUN chmod -R +x /app/bin
 RUN chmod 755 /app/wordpress/wp-content
 
 RUN mkdir /app/wordpress/wp-content/uploads
-# RUN mkdir /app/wordpress/wp-content/cache
 
 RUN chmod 777 /app/wordpress/wp-content/uploads
-RUN chmod 777 /app/wordpress/wp-content/cache
 
 RUN chmod -R a+rX /app/wordpress
 RUN chown -R www-data:www-data /app/wordpress
 RUN chown -R www-data:www-data /var/www
 
-# VOLUME /app/wordpress/wp-content/cache
 EXPOSE 8080
 
 ENV HOME=/var/www
