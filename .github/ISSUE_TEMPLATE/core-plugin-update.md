@@ -94,6 +94,8 @@ The `migration-watcher` CronJob runs this weekly and files a `migration-drift` i
 
 ### WP-Stateless
 
+- `www/wp-config.php` sets `WP_STATELESS_MEDIA_UPLOAD_CHUNK_SIZE` (8 MiB) so uploads go through the chunked resumable path in `GS_Client::add_media()` (`lib/classes/class-gs-client.php`). Without it Stateless loads the whole file plus a base64 copy into PHP memory and large uploads fatal (#3047)
+- [ ] **check `add_media()` still takes the chunked branch when `WP_STATELESS_MEDIA_UPLOAD_CHUNK_SIZE` is an int** (and still sets cacheControl, contentDisposition and the public ACL on that path). If the constant was renamed or the check changed, large uploads will run out of memory again
 - pinned to an exact version in `composer.json` (`wpackagist-plugin/wp-stateless`, currently 4.5.0), so a bump is always a deliberate edit — run these checks every time that pin moves
 - the plugin ships data migrations as files in `static/migrations/`. A new file there means every site needs a migration pass after the release, or sites show the "your data still needs to be updated using this new method" nag and keep reading the legacy storage format. Known migrations as of 4.5.0 (unchanged since 4.4.1): `20240219175240` (Update data for Google Cloud files), `20240423174109` (Optimize Compatibility Files) — see #2889
 - [ ] diff `static/migrations/` between the old and new version. Any new file means a platform-wide migration pass is required

@@ -1,5 +1,13 @@
 ## 2026-12-10
 
+- **Large uploads and very large images no longer leave broken Media Library files (#3047).**
+  - `www/wp-config.php` sets `WP_STATELESS_MEDIA_UPLOAD_CHUNK_SIZE` (8 MiB), so WP-Stateless uploads to GCS in chunks instead of loading the whole file plus a base64 copy into PHP memory. 40+ MB PDFs were running Editors out of memory and leaving attachments with no GCS copy.
+  - wp-proud-core 2026.12.10.0943 rejects images over 25 megapixels at upload with a "resize and try again" message (GD ran out of memory on them, and the uploader's retry landed on another pod), and logs a `proud-stateless:` line when an upload finishes with no GCS copy.
+  - wp-proud-document 2026.12.10.0943 points pre-2020 attachment URLs at `<root>/uploads/`, where those files still are in GCS.
+  - Added a WP-Stateless check to `.github/ISSUE_TEMPLATE/core-plugin-update.md` so the chunked-upload constant keeps working after Stateless updates.
+
+References: https://github.com/proudcity/wp-proudcity/issues/3047
+
 - **wp-proud-core 2026.12.10.0641: WP Media Folder remote-video thumbnails reach GCS again (#3046).** WPMF wrote the thumbnail under its raw name while WordPress recorded the cache-busted name, so WP-Stateless uploaded nothing. A guard in wp-proud-core moves the raw file to the recorded name. Added a WP Media Folder check to `.github/ISSUE_TEMPLATE/core-plugin-update.md` for removing the guard once JoomUnited fixes it (ticket 19251). Repair of the 39 existing broken thumbnails follows after rollout.
 
 References: https://github.com/proudcity/wp-proudcity/issues/3046
