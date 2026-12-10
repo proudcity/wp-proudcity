@@ -86,6 +86,14 @@ $pc_cache_busting = ($pc_cache_busting === false || trim($pc_cache_busting) === 
 define('WP_STATELESS_MEDIA_CACHE_BUSTING', $pc_cache_busting ?? true);
 unset($pc_cache_busting);
 define('WP_STATELESS_MEDIA_BODY_REWRITE', 'false');
+// Chunked (resumable) uploads to GCS, wp-proudcity#3047. Without this,
+// WP-Stateless reads the whole file with file_get_contents() and the Google
+// client base64-encodes it, so peak memory is roughly 3-4x the file size and
+// 40+ MiB uploads fatal on 128-256M sites (editors don't get the admin memory
+// raise). With it, the file is read 8 MiB at a time and peak memory stays
+// around 30 MiB for any size. Must be an int and a multiple of 256 KiB (GCS
+// resumable upload rule); 8 MiB = 32 x 256 KiB.
+define('WP_STATELESS_MEDIA_UPLOAD_CHUNK_SIZE', 8 * 1024 * 1024);
 // lets files get deleted if they are deleted in the media gallery
 define('WP_STATELESS_MEDIA_DELETE_REMOTE', 'true');
 // Hide the setup assistant / Stateless Connect (4.5.0+). Credentials come from
