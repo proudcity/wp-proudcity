@@ -1,3 +1,9 @@
+## 2026-12-10
+
+- **wp-proud-core 2026.12.10.0641: WP Media Folder remote-video thumbnails reach GCS again (#3046).** WPMF wrote the thumbnail under its raw name while WordPress recorded the cache-busted name, so WP-Stateless uploaded nothing. A guard in wp-proud-core moves the raw file to the recorded name. Added a WP Media Folder check to `.github/ISSUE_TEMPLATE/core-plugin-update.md` for removing the guard once JoomUnited fixes it (ticket 19251). Repair of the 39 existing broken thumbnails follows after rollout.
+
+References: https://github.com/proudcity/wp-proudcity/issues/3046
+
 ## 2026-12-09
 
 - **Removed the WP Rocket and W3 Total Cache leftovers from the image (#3001).** Neither plugin has run anywhere for over a year, but the image still carried their rules:
