@@ -1,3 +1,9 @@
+## 2026-12-14
+
+- **Pressing Go/Return on a mobile keyboard no longer submits a Gravity Forms form early (#3041).** wp-proud-core 2026.12.14.0728 makes Enter in a text input submit only when the current page's required fields are filled. Otherwise focus moves to the first empty required field and screen readers hear how many are left. A complete middle page goes to the next page, and the keyboard key reads Next or Send to match. Enhanced UI (Chosen) dropdowns also get an accessible name from their field label. Reported by Sonoma (form 162).
+
+References: https://github.com/proudcity/wp-proudcity/issues/3041
+
 ## 2026-12-10
 
 - **Large uploads and very large images no longer leave broken Media Library files (#3047).**
