@@ -6,10 +6,11 @@
   - 7.10.1 adds a recurrence column (`recurrence_bymonthday`). `updates/release-2026.12.15.0712.sh` runs EM's installer on every site so recurring events keep saving: EM only runs it for administrators, and customers never are.
   - Named image sizes in EM formats now print that size, not the full image.
   - 7.10.1 also fixes the recurrence slug bug (#2893) on the create path. The wp-proud-core module stays until the update path is verified (see `.github/ISSUE_TEMPLATE/core-plugin-update.md`).
+  - EM's fix doesn't reach our own templates, which had the same bug. **wp-proud-theme 2026.12.15.0714** escapes the event name/slug in the single event page's add-to-calendar `data-title`/`data-slug`, where a guest event named `x" onmouseover="..."` ran script even on 7.10.1. It also escapes every `<add-to-calendar-button>` attribute (the location address only had `sanitize_text_field()`) and the events list title/link. **wp-proud-core 2026.12.15.0716** escapes the post title on the card teaser default image (Content list, Events + Card view). That version also carries the PCD569 feed changes below.
 
 References: https://github.com/proudcity/pc-dev-issues/issues/570
 
-- **wp-proud-core 2026.12.15.0705: `/events/feed/` now leads to the events RSS feed (pc-dev-issues#569).** The Events page's comment feed (`/events/feed/`) used to return 403 from Disable Comments. It now sends a 301 to `/feed/eventsfeed/`, the feed Events Manager events are published on. The Events page also prints an RSS autodiscovery `<link rel="alternate" type="application/rss+xml">` pointing at that feed, so feed readers find it from the page URL.
+- **wp-proud-core 2026.12.15.0705 (shipped in 0716): `/events/feed/` now leads to the events RSS feed (pc-dev-issues#569).** The Events page's comment feed (`/events/feed/`) used to return 403 from Disable Comments. It now sends a 301 to `/feed/eventsfeed/`, the feed Events Manager events are published on. The Events page also prints an RSS autodiscovery `<link rel="alternate" type="application/rss+xml">` pointing at that feed, so feed readers find it from the page URL.
 
 References: https://github.com/proudcity/pc-dev-issues/issues/569
 
