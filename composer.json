@@ -184,11 +184,11 @@
             "package": {
                 "name": "proudcity/wp-proud-core",
                 "type": "wordpress-plugin",
-                "version": "2026.12.14.0851",
+                "version": "2026.12.15.0716",
                 "source": {
                     "type": "git",
                     "url": "https://github.com/proudcity/wp-proud-core.git",
-                    "reference": "2026.12.14.0851"
+                    "reference": "2026.12.15.0716"
                 }
             }
         },
@@ -496,11 +496,11 @@
             "package": {
                 "name": "proudcity/wp-proud-theme",
                 "type": "wordpress-theme",
-                "version": "2026.12.03.0735",
+                "version": "2026.12.15.0714",
                 "source": {
                     "type": "git",
                     "url": "https://github.com/proudcity/wp-proud-theme.git",
-                    "reference": "2026.12.03.0735"
+                    "reference": "2026.12.15.0714"
                 }
             }
         }
@@ -536,7 +536,7 @@
         "wpackagist-plugin/so-widgets-bundle": "1.77.0",
         "wpackagist-plugin/gtranslate": "5.0.2",
         "wpackagist-plugin/simple-staff-list": "2.2.8",
-        "wpackagist-plugin/events-manager": "7.9",
+        "wpackagist-plugin/events-manager": "7.10.1",
         "wpackagist-plugin/wp-job-manager": "2.4.12",
         "wpackagist-plugin/wp-sweep": "2.0.1",
         "wpackagist-plugin/duplicate-post": "4.7",
@@ -554,7 +554,7 @@
         "wpackagist-plugin/wp-fullcalendar": "1.6.1",
         "proudcity/intuitive-custom-post-order": "3.2.0",
         "proudcity/proudcity-quick-menu": "2026.08.19.1030",
-        "proudcity/wp-proud-core": "2026.12.14.0851",
+        "proudcity/wp-proud-core": "2026.12.15.0716",
         "proudcity/wp-proud-agency": "2026.11.18.1220",
         "proudcity/wp-proud-search": "2026.12.03.0735",
         "proudcity/wp-proud-search-elastic": "2026.09.10.1655",
@@ -574,7 +574,7 @@
         "proudcity/wp-proud-seeclickfix": "1.134.0",
         "proudcity/wp-proud-dashboard": "2025.05.13.1151",
         "proudcity/wp-proud-subsite": "1.134.0",
-        "proudcity/wp-proud-theme": "2026.12.03.0735",
+        "proudcity/wp-proud-theme": "2026.12.15.0714",
         "proudcity/wp-proud-ip-block": "2022.11.08.1334"
     },
     "extra": {
