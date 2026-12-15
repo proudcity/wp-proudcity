@@ -1,3 +1,9 @@
+## 2026-12-15
+
+- **wp-proud-core 2026.12.15.0705: `/events/feed/` now leads to the events RSS feed (pc-dev-issues#569).** The Events page's comment feed (`/events/feed/`) used to return 403 from Disable Comments. It now sends a 301 to `/feed/eventsfeed/`, the feed Events Manager events are published on. The Events page also prints an RSS autodiscovery `<link rel="alternate" type="application/rss+xml">` pointing at that feed, so feed readers find it from the page URL.
+
+References: https://github.com/proudcity/pc-dev-issues/issues/569
+
 ## 2026-12-14
 
 - **wp-proud-core 2026.12.14.0851: the mobile keyboard's Enter label is right on forms Gravity Forms reveals after page load (#3041).** On GF 3.2.3.1 the label could read Send on an empty form. It is now recomputed when a field gets focus. Found on the williamsnd.com canary. The Enter guard itself was unaffected.
