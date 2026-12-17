@@ -1,11 +1,11 @@
 # syntax=docker/dockerfile:1
 # Pinned to an exact patch release so the build can't pick up a stale floating
-# tag. 8.4.28 = the 2026-11-19 security release. It fixes all 13 CVEs in the
-# 8.3.37 pin it replaces (incl. CVE-2026-129496 timezone-cache RCE and the session
-# RCEs CVE-2026-126714 / CVE-2026-115560 / CVE-2026-129481; pc-dev-issues#503)
-# plus CVE-2026-129501. PHP 8.4 upgrade = #2984.
-# Previous pins: 8.3.37 (#503), 8.3.36 (#418).
-FROM php:8.4.28-apache-trixie
+# tag. 8.4.29 = the 2026-12-17 security release (pc-dev-issues#576): 5 CRITICAL
+# (incl. mod_php CVE-2026-151113 / CVE-2026-150630; none match our config),
+# 3 HIGH (incl. CVE-2024-8928 aborted-request temp files) and 7 MEDIUM.
+# PHP 8.4 upgrade = #2984.
+# Previous pins: 8.4.28 (#2984), 8.3.37 (#503), 8.3.36 (#418).
+FROM php:8.4.29-apache-trixie
 
 # known_hosts at /root/.ssh is needed during build for the composer install step,
 # which runs as root with --mount=type=ssh and clones private repos over SSH.

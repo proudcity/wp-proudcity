@@ -1,5 +1,12 @@
 ## 2026-12-17
 
+- **PHP 8.4.28 -> 8.4.29 (`FROM php:8.4.29-apache-trixie`), the 2026-12-17 PHP security release (pc-dev-issues#576).**
+  - 15 advisories: 5 CRITICAL, 3 HIGH, 7 MEDIUM. None of the CRITICAL conditions match our config, checked on a live prod pod. The two mod_php issues (CVE-2026-151113, CVE-2026-150630) need a PHP-backed `ErrorDocument`, `virtual()`/SSI or mod_cache, and we have none. The JIT is off. The DB charset is utf8/utf8mb4, not gb18030. Only the C/UTF-8 locales are installed. So there's no interim `php.ini` change.
+  - The HIGH that applies is CVE-2024-8928: temp files left by aborted requests can fill the disk.
+  - Image digest `sha256:98bdf492…` (published 2026-12-17 15:56 UTC).
+
+References: https://github.com/proudcity/pc-dev-issues/issues/576
+
 - **SiteOrigin Widgets Bundle 1.77.0 -> 1.77.1: fixes unauthenticated arbitrary shortcode execution (CVE-2026-148748, #3052).**
   - The Contact Form widget echoed submitted text back into the form after a validation error, where WordPress could run any `[shortcode]` an anonymous visitor typed. 1.77.1 encodes square brackets in the re-shown values, the form `action` and the nonce referer field.
   - 1.77.1 also forces every `relation` in the Post Selector's `date_query`/`meta_query` to `AND` or `OR` before it reaches `WP_Query`.
