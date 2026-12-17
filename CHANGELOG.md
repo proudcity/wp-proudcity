@@ -1,3 +1,12 @@
+## 2026-12-17
+
+- **SiteOrigin Widgets Bundle 1.77.0 -> 1.77.1: fixes unauthenticated arbitrary shortcode execution (CVE-2026-148748, #3052).**
+  - The Contact Form widget echoed submitted text back into the form after a validation error, where WordPress could run any `[shortcode]` an anonymous visitor typed. 1.77.1 encodes square brackets in the re-shown values, the form `action` and the nonce referer field.
+  - 1.77.1 also forces every `relation` in the Post Selector's `date_query`/`meta_query` to `AND` or `OR` before it reaches `WP_Query`.
+  - No other changes in the release (diff reviewed 2026-12-17).
+
+References: https://github.com/proudcity/wp-proudcity/issues/3052
+
 ## 2026-12-15
 
 - **Events Manager 7.9 -> 7.10.1: fixes an unauthenticated stored XSS on sites with guest event submissions (CVE-2026-145346, pc-dev-issues#570).**
