@@ -7,6 +7,10 @@
 
 References: https://github.com/proudcity/wp-proudcity/issues/3052
 
+- **Security: wp-proud-custom-roles 2026.12.17.0657 never syncs post-type caps generated from admin-level caps (e.g. `read_private_manage_optionss`) onto ProudCity Admin; schema 5 strips any already stored (pc-dev-issues#574).**
+
+References: https://github.com/proudcity/pc-dev-issues/issues/574
+
 ## 2026-12-15
 
 - **Events Manager 7.9 -> 7.10.1: fixes an unauthenticated stored XSS on sites with guest event submissions (CVE-2026-145346, pc-dev-issues#570).**
