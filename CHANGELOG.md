@@ -1,3 +1,17 @@
+## 2026-12-21
+
+- **Core/plugin update (#3054), release 2026.12.21.0728.**
+  - **Events Manager 7.10.1 -> 7.10.2:** two unauthenticated stored XSS in anonymous event submissions (guest submission is on fleet-wide) and a broken-authentication fix. The installer adds the singular `dbem_css_*` options as `0` on existing sites, so single-page styling is unchanged.
+  - **Gravity Forms 3.3.0** (security enhancements; an entry property used as a DB column name without checking it against the entry table) and **GF Stripe 7.0.2** (security enhancements, duplicate refund note fix). Our `reverse_transfer` / `refund_application_fee` refund patch is reapplied in `create_refund`.
+  - **WP Job Manager 2.4.13** (hardening of listing titles and embeds), **WP Mail SMTP 4.11.0** (bundles Action Scheduler 4.2.0: schema 9 adds `unique_key` to the actions table), **Yoast 29.1**, **Site Kit 1.194.0**, **PublishPress Future 4.13.0**, **Disable Comments 2.9.3**.
+  - **Held:** WordPress core stays on 7.1.5 (fully patched; 7.2 prep in #3055). Redis Object Cache stays on 3.0.2: 3.1.0 removed `WP_REDIS_GRACEFUL`, which keeps sites up uncached when Redis is unreachable (pc-dev-issues#579).
+
+References: https://github.com/proudcity/wp-proudcity/issues/3054
+
+- **New mu-plugin `proud-core-feature-defaults.php` turns off two WordPress 7.2 features ahead of the core upgrade (#3056 step 1).** Client-side media processing stays off unless the deployment sets `PC_CLIENT_SIDE_MEDIA=1`, because WP-Stateless and WP Media Folder are untested on its REST upload path. `/random/` redirects are off everywhere. Both filters are new in 7.2, so they do nothing on 7.1.5.
+
+References: https://github.com/proudcity/wp-proudcity/issues/3056
+
 ## 2026-12-17
 
 - **PHP 8.4.28 -> 8.4.29 (`FROM php:8.4.29-apache-trixie`), the 2026-12-17 PHP security release (pc-dev-issues#576).**
