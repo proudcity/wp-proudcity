@@ -10,6 +10,14 @@
 
 References: https://github.com/proudcity/wp-proudcity/issues/3055
 
+- **WordPress 7.2 client-side media processing stays off fleet-wide after a beta test with WP-Stateless and WP Media Folder (#3056).** The `proud-core-feature-defaults.php` mu-plugin default is unchanged.
+  - **WP-Stateless 4.5.3:** it syncs a file only on the pod that handles `finalize`. On a 3-pod site only 6 of 18 sizes reached GCS, the `-scaled` file never synced, and sub-sizes were hashed twice.
+  - **WP Media Folder 6.3.2:** `assets/js/script.js` replaces `wp.Uploader.prototype.init`, which removes core's pipeline hook in the grid. The chosen folder was also lost on Add New.
+  - **Status:** parked in Backlog until both plugins support the new upload path.
+  - **Update template:** the core/plugin update issue template now checks WP-Stateless for client-side media support on every bump, with beta re-test steps (f1e3426).
+
+References: https://github.com/proudcity/wp-proudcity/issues/3056
+
 ## 2026-12-21
 
 - **Core/plugin update (#3054), release 2026.12.21.0728.**
