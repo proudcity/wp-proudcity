@@ -1,3 +1,15 @@
+## 2026-12-28
+
+- **WordPress core 7.1.5 -> 7.2.0 (`johnpbloch/wordpress`), shipped to all prod (#3055), release 2026.12.28.1048.**
+  - The database upgrade runs from `deploy.sh` via `core update-db`: `db_version` 61833 -> 64486.
+  - **Pins:** wp-proud-theme 2026.12.28.0845, wp-proud-admin 2026.12.28.1100, wp-proud-admin-menu 2026.12.28.1100.
+  - **Admin CSS for 7.2's inline SVG icons:** the WP logo is hidden on the new markup, and core's SVG is hidden wherever ProudCity uses Font Awesome glyphs. The remaining SVG icons are coloured to match. Menu icons are vertically aligned for 7.2's flex `svg-icon`. Icon colour is fixed on the current and open-flyout states, and the Analytics icon offset is corrected.
+  - **Accessibility:** the admin bar logo link's accessible name is now "My ProudCity Sites", matching its my.proudcity.com target (WCAG 2.4.4). It is set server-side.
+  - **7.2 features stay off** through the `proud-core-feature-defaults.php` mu-plugin shipped 2026-12-21 (#3056): client-side media processing and `/random/` redirects. No change here.
+  - **Build and rollback:** master c54e059 (build `master-c54e05984b61f09039bd6fa1a918f658f1a72a8d`). Rollback image is `master-812cfdc` / 2026.12.21.0728.
+
+References: https://github.com/proudcity/wp-proudcity/issues/3055
+
 ## 2026-12-21
 
 - **Core/plugin update (#3054), release 2026.12.21.0728.**
