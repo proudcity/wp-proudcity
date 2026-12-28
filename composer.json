@@ -80,11 +80,11 @@
             "package": {
                 "name": "proudcity/wp-proud-admin-menu",
                 "type": "wordpress-plugin",
-                "version": "2026.12.28.0910",
+                "version": "2026.12.28.1020",
                 "source": {
                     "type": "git",
                     "url": "git@github.com:/proudcity/wp-proud-admin-menu.git",
-                    "reference": "2026.12.28.0910"
+                    "reference": "2026.12.28.1020"
                 }
             }
         },
@@ -568,7 +568,7 @@
         "proudcity/wp-proud-actions-app": "2026.11.05.1045",
         "proudcity/wp-proud-topic": "2026.11.18.1220",
         "proudcity/wp-proud-admin": "2026.12.28.0845",
-        "proudcity/wp-proud-admin-menu": "2026.12.28.0910",
+        "proudcity/wp-proud-admin-menu": "2026.12.28.1020",
         "proudcity/wp-proud-custom-roles": "2026.12.17.0657",
         "proudcity/wp-proud-admin-theme": "2024.11.14.1330",
         "proudcity/wp-proud-seeclickfix": "1.134.0",
