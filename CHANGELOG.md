@@ -1,3 +1,23 @@
+## 2026-12-28
+
+- **WordPress core 7.1.5 -> 7.2.0 (`johnpbloch/wordpress`), shipped to all prod (#3055), release 2026.12.28.1048.**
+  - The database upgrade runs from `deploy.sh` via `core update-db`: `db_version` 61833 -> 64486.
+  - **Pins:** wp-proud-theme 2026.12.28.0845, wp-proud-admin 2026.12.28.1100, wp-proud-admin-menu 2026.12.28.1100.
+  - **Admin CSS for 7.2's inline SVG icons:** the WP logo is hidden on the new markup, and core's SVG is hidden wherever ProudCity uses Font Awesome glyphs. The remaining SVG icons are coloured to match. Menu icons are vertically aligned for 7.2's flex `svg-icon`. Icon colour is fixed on the current and open-flyout states, and the Analytics icon offset is corrected.
+  - **Accessibility:** the admin bar logo link's accessible name is now "My ProudCity Sites", matching its my.proudcity.com target (WCAG 2.4.4). It is set server-side.
+  - **7.2 features stay off** through the `proud-core-feature-defaults.php` mu-plugin shipped 2026-12-21 (#3056): client-side media processing and `/random/` redirects. No change here.
+  - **Build and rollback:** master c54e059 (build `master-c54e05984b61f09039bd6fa1a918f658f1a72a8d`). Rollback image is `master-812cfdc` / 2026.12.21.0728.
+
+References: https://github.com/proudcity/wp-proudcity/issues/3055
+
+- **WordPress 7.2 client-side media processing stays off fleet-wide after a beta test with WP-Stateless and WP Media Folder (#3056).** The `proud-core-feature-defaults.php` mu-plugin default is unchanged.
+  - **WP-Stateless 4.5.3:** it syncs a file only on the pod that handles `finalize`. On a 3-pod site only 6 of 18 sizes reached GCS, the `-scaled` file never synced, and sub-sizes were hashed twice.
+  - **WP Media Folder 6.3.2:** `assets/js/script.js` replaces `wp.Uploader.prototype.init`, which removes core's pipeline hook in the grid. The chosen folder was also lost on Add New.
+  - **Status:** parked in Backlog until both plugins support the new upload path.
+  - **Update template:** the core/plugin update issue template now checks WP-Stateless for client-side media support on every bump, with beta re-test steps (f1e3426).
+
+References: https://github.com/proudcity/wp-proudcity/issues/3056
+
 ## 2026-12-21
 
 - **Core/plugin update (#3054), release 2026.12.21.0728.**
