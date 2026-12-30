@@ -1,5 +1,12 @@
 ## 2026-12-30
 
+- **Site Admins (`proudcity_admin`) can only view and edit their own WordPress profile (#3059).**
+  - **Pin:** wp-proud-custom-roles 2026.12.30.1555.
+  - **Why:** a runtime grant from #3037 let Site Admins create users in wp-admin. Those accounts had no Auth0 link and could never log in (Zendesk 8187). User management for customers happens in the ProudCity dashboard.
+  - **Change:** the grant is removed, so core hides Users > All Users / Add New and refuses creating, editing, deleting and promoting other users in wp-admin and REST. `users.php`, `user-new.php` and another user's `user-edit.php` redirect to Profile with the notice "Add or change users from the ProudCity dashboard." `is_super_admin()` is no longer true for Site Admins. Administrators are unchanged.
+
+References: https://github.com/proudcity/wp-proudcity/issues/3059
+
 - **Removed the Actions widget's Vote tab, shipped to all prod (#3013), release 2026.12.30.1104.**
   - **Pin:** wp-proud-actions-app 2026.12.30.0943.
   - **Why:** the polling-place lookup called the Google Civic Information API. It failed on most sites for most of 2026, and the Representatives API behind "Local officials" was shut down by Google in 2025-04.
