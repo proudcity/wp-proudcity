@@ -184,11 +184,11 @@
             "package": {
                 "name": "proudcity/wp-proud-core",
                 "type": "wordpress-plugin",
-                "version": "2026.12.30.0948",
+                "version": "2026.12.30.1430",
                 "source": {
                     "type": "git",
                     "url": "https://github.com/proudcity/wp-proud-core.git",
-                    "reference": "2026.12.30.0948"
+                    "reference": "2026.12.30.1430"
                 }
             }
         },
@@ -210,11 +210,11 @@
             "package": {
                 "name": "proudcity/wp-proud-search",
                 "type": "wordpress-plugin",
-                "version": "2026.12.03.0735",
+                "version": "2026.12.30.1430",
                 "source": {
                     "type": "git",
                     "url": "https://github.com/proudcity/wp-proud-search.git",
-                    "reference": "2026.12.03.0735"
+                    "reference": "2026.12.30.1430"
                 }
             }
         },
@@ -554,9 +554,9 @@
         "wpackagist-plugin/wp-fullcalendar": "1.6.1",
         "proudcity/intuitive-custom-post-order": "3.2.0",
         "proudcity/proudcity-quick-menu": "2026.08.19.1030",
-        "proudcity/wp-proud-core": "2026.12.30.0948",
+        "proudcity/wp-proud-core": "2026.12.30.1430",
         "proudcity/wp-proud-agency": "2026.11.18.1220",
-        "proudcity/wp-proud-search": "2026.12.03.0735",
+        "proudcity/wp-proud-search": "2026.12.30.1430",
         "proudcity/wp-proud-search-elastic": "2026.09.10.1655",
         "proudcity/wp-proud-payment": "2026.04.21.0952",
         "proudcity/wp-proud-document": "2026.12.10.0943",
