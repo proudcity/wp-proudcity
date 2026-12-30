@@ -353,11 +353,11 @@
             "package": {
                 "name": "proudcity/wp-proud-actions-app",
                 "type": "wordpress-plugin",
-                "version": "2026.11.05.1045",
+                "version": "2026.12.30.0943",
                 "source": {
                     "type": "git",
                     "url": "https://github.com/proudcity/wp-proud-actions-app.git",
-                    "reference": "2026.11.05.1045"
+                    "reference": "2026.12.30.0943"
                 }
             }
         },
