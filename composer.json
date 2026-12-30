@@ -7,6 +7,19 @@
     },
     "repositories": [
         {
+            "type": "package",
+            "package": {
+                "name": "wpackagist-plugin/wp-stateless",
+                "type": "wordpress-plugin",
+                "version": "4.5.3",
+                "dist": {
+                    "type": "zip",
+                    "url": "https://downloads.wordpress.org/plugin/wp-stateless.4.5.3.zip",
+                    "shasum": "7d24fea6067b9ef1db0c0471c2e2617e3fc33dcf"
+                }
+            }
+        },
+        {
             "type": "composer",
             "url": "https://wpackagist.org"
         },
