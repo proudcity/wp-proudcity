@@ -1,3 +1,16 @@
+## 2026-12-30
+
+- **Removed the Actions widget's Vote tab, shipped to all prod (#3013), release 2026.12.30.1104.**
+  - **Pin:** wp-proud-actions-app 2026.12.30.0943.
+  - **Why:** the polling-place lookup called the Google Civic Information API. It failed on most sites for most of 2026, and the Representatives API behind "Local officials" was shut down by Google in 2025-04.
+  - **Saved tabs:** a saved `vote` tab, or any other unknown tab key, is now removed from the settings sent to the page. Before, it reused the previous tab's data, and after the removal the raw string would have broken the Angular menu.
+  - **Empty widgets:** a widget with no valid tabs renders nothing. The unused `google_election_id` (2020 election) is no longer sent.
+  - **Content:** 25 vote-only pages on 24 sites were set to draft (mostly the template "Vote" page, post 3201). Multi-tab widgets just lose the tab.
+- wp-proud-core 2026.12.30.0948: the [widget] shortcode no longer logs 'Undefined array key' on unknown widget names (#3057).
+- **Build and rollback:** master 41a6ec3 (build `master-41a6ec3d2466354e5910afc10f7a08c7d98a849f`). The rollback image is `master-b280166`.
+
+References: https://github.com/proudcity/wp-proudcity/issues/3013, https://github.com/proudcity/wp-proudcity/issues/3057
+
 ## 2026-12-28
 
 - **WordPress core 7.1.5 -> 7.2.0 (`johnpbloch/wordpress`), shipped to all prod (#3055), release 2026.12.28.1048.**
