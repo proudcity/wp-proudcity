@@ -509,11 +509,11 @@
             "package": {
                 "name": "proudcity/wp-proud-theme",
                 "type": "wordpress-theme",
-                "version": "2027.01.01.2053",
+                "version": "2027.01.01.2056",
                 "source": {
                     "type": "git",
                     "url": "https://github.com/proudcity/wp-proud-theme.git",
-                    "reference": "2027.01.01.2053"
+                    "reference": "2027.01.01.2056"
                 }
             }
         }
@@ -587,7 +587,7 @@
         "proudcity/wp-proud-seeclickfix": "1.134.0",
         "proudcity/wp-proud-dashboard": "2025.05.13.1151",
         "proudcity/wp-proud-subsite": "1.134.0",
-        "proudcity/wp-proud-theme": "2027.01.01.2053",
+        "proudcity/wp-proud-theme": "2027.01.01.2056",
         "proudcity/wp-proud-ip-block": "2022.11.08.1334"
     },
     "extra": {
